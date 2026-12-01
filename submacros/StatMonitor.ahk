@@ -30,7 +30,7 @@ SetWorkingDir A_ScriptDir "\.."
 ; fork version: bumped with every update (yours or Claude's). What each version changed is in CHANGELOG.md
 ; in the macro folder. Shown as "Patch v..." in the startup report and above the timestamp in every hourly report
 fork_name := "Baddie Mon"
-version := "1.6.20"
+version := "1.6.21"
 
 bg_opacity := 0.6
 panel_alpha := 0x80
@@ -919,25 +919,71 @@ FieldBuffPresent(pBMArea, primary, secondary, varP, varS, minCount := 20)
 	return 0
 }
 
+; Reads a buff's stack number by image-searching the fixed digit templates (buff_characters) at each x position and
+; joining them left-to-right - the original Natro method. The buff-stack digits were NOT changed by the font update
+; that broke the honey counter, so these templates still match, and they read far more reliably than OCR on the small,
+; see-through buff bar. Returns the number (capped at maxVal), or "" if no template matched.
+BuffTemplateRead(pBMArea, x1, y1, x2, y2, maxVal)
+{
+	global buff_characters
+	(digits := Map()).Default := ""
+	Loop 10
+	{
+		n := 10 - A_Index
+		if ((n = 1) || (n = 3)) ; 1 and 3 are done last: they sit inside 4 and 8, so those must be found first
+			continue
+		Gdip_ImageSearch(pBMArea, buff_characters[n], &list := "", x1, y1, x2, y2, 1, , 5, 5, , "`n")
+		Loop Parse list, "`n"
+			if (A_Index & 1)
+				digits[Integer(A_LoopField)] := n
+	}
+	for idx, n in [1, 3]
+	{
+		Gdip_ImageSearch(pBMArea, buff_characters[n], &list := "", x1, y1, x2, y2, 1, , 5, 5, , "`n")
+		Loop Parse list, "`n"
+			if (A_Index & 1)
+			{
+				if (((n = 1) && (digits[A_LoopField - 5] = 4)) || ((n = 3) && (digits[A_LoopField - 1] = 8)))
+					continue ; this 1/3 is really part of a 4/8 already found just left of it
+				digits[Integer(A_LoopField)] := n
+			}
+	}
+	if !digits.Count
+		return ""
+	keys := []
+	for k in digits
+		keys.Push(k)
+	Loop keys.Length - 1 ; sort x positions ascending so digits read left-to-right (so x10 is "10", not "01")
+	{
+		i := A_Index
+		Loop keys.Length - i
+			if (keys[A_Index] > keys[A_Index + 1])
+				t := keys[A_Index], keys[A_Index] := keys[A_Index + 1], keys[A_Index + 1] := t
+	}
+	num := ""
+	for i, k in keys
+		num .= digits[k]
+	return (num != "" && Integer(num) > 0) ? Min(Integer(num), maxVal) : ""
+}
+
 /********************************************************************************************
 * @description: reads a buff's stack number (x2-x10, or larger for Blessing/Inspire) inside the
-*   given area of the buff bar screenshot. Uses OCR, because the buff_characters digit images were
-*   captured from the old Roblox font and no longer match; falls back to them only if OCR is unavailable.
-*   If OCR can't find a number this pass, the buff's last real reading is kept for up to two passes
-*   (~12 s) before dropping to x1, so one missed read doesn't show as a spike down to x1 on the graph.
+*   given area of the buff bar screenshot. Tries the fixed digit templates first (BuffTemplateRead,
+*   the original method - reliable for the unchanged buff-stack font) and only falls back to OCR /
+*   learned pictures when a template read comes up empty.
+*   If nothing reads this pass, the buff's last real reading is kept for up to two passes (~12 s)
+*   before dropping to x1, so one missed read doesn't show as a spike down to x1 on the graph.
 * @returns: the stack number, or 1 if none is shown (BSS shows no number at x1)
 ********************************************************************************************/
 ReadBuffStack(pBMArea, x1, y1, x2, y2, maxVal := 10, key := "")
 {
 	global buff_characters
 	static lastRead := Map()
-	if (nm_OCR_Language() = "")
+	; PRIMARY: the fixed digit templates (the original Natro method). OCR / learned pictures below run only when a
+	; template read comes up empty, so the small-buff-bar OCR problems don't affect buffs the templates can read.
+	n := BuffTemplateRead(pBMArea, x1, y1, x2, y2, maxVal)
+	if (n = "") && (nm_OCR_Language() != "")
 	{
-		Loop 9
-			if (Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x1, y1, x2, y2) = 1)
-				return (A_Index = 9) ? 10 : 10 - A_Index
-		return 1
-	}
 	; 0. picture match for "10"; 1. the shared read of the whole buff bar; 2. a close-up read of just this buff's number area
 	if (maxVal = 10) && nm_OCR_HasX10(pBMArea, x1, y1, x2, y2)
 		n := 10
@@ -967,6 +1013,7 @@ ReadBuffStack(pBMArea, x1, y1, x2, y2, maxVal := 10, key := "")
 			else if (wordN = "") && (cropN = n) && IsObject(cropBox) && (BuffOutlineRead(pBMArea, x1, y1, x2, y2, maxVal) = n)
 				BuffLearnSample(pBMArea, key, n, cropBox)
 		}
+	}
 	}
 	ret := ""
 	if (n != "")
