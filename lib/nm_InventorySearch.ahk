@@ -44,7 +44,31 @@ nm_InventorySearch(item, direction:="down", prescroll:=0, prescrolldir:="", scro
 		}
 		Sleep 500 ; wait for scroll to finish
 	}
+	if !found ; keep what the last search screen looked like and what OCR read there (at most once a minute)
+		nm_InventoryDumpFail(item, hwnd, offsetY)
 	return (found ? [30, y+190] : 0) ; return list of coordinates for dragging
+}
+
+; tools\OCR_debug\inventory_fail.png / .txt: the inventory column when an item search gave up, and what OCR read
+nm_InventoryDumpFail(item, hwnd, offsetY) {
+	static last := -60001
+	if (A_TickCount - last < 60000)
+		return
+	last := A_TickCount
+	try {
+		global nm_OCR_LastInventoryResult
+		pBM := nm_InventoryCapture(hwnd, offsetY)
+		nm_OCR_ReadInventory(pBM)
+		nm_OCR_SaveDebug(pBM, nm_OCR_LastInventoryResult, "inventory_fail")
+		FileAppend "Looking for: " item " (names tried: " nm_OCR_ItemNamesText(item) ")`n", nm_OCR_RootDir() "\tools\OCR_debug\inventory_fail.txt"
+		Gdip_DisposeImage(pBM)
+	}
+}
+nm_OCR_ItemNamesText(item) {
+	s := ""
+	for n in nm_OCR_ItemNames(item)
+		s .= (s ? ", " : "") n
+	return s
 }
 
 ; Screenshot of the inventory column (306 px wide, from 150 px below the GUI offset to the bottom of the window)
