@@ -30,7 +30,7 @@ SetWorkingDir A_ScriptDir "\.."
 ; fork version: bumped with every update (yours or Claude's). What each version changed is in CHANGELOG.md
 ; in the macro folder. Shown as "Patch v..." in the startup report and above the timestamp in every hourly report
 fork_name := "Baddie Mon"
-version := "1.6.27"
+version := "1.6.29"
 
 bg_opacity := 0.6
 panel_alpha := 0x80
@@ -991,6 +991,8 @@ ReadBuffStack(pBMArea, x1, y1, x2, y2, maxVal := 10, key := "")
 		n := n
 	else if (maxVal = 10) && ((n := BuffLearnedMatch(pBMArea, key, x1, y1, x2, y2)) != "")
 		n := n ; digit pictures this PC has learned (see BuffLearnSample)
+	else if (maxVal > 10) && ((n := BuffGlyphRead(pBMArea, x1, y1, x2, y2, maxVal)) != "")
+		n := n ; Blessing / Inspire: the white digits cut out and read one by one (see BuffGlyphRead)
 	else
 	{
 		; whole-bar OCR, then a close-up OCR of the same screenshot as fallback / confirmation
@@ -1030,7 +1032,7 @@ ReadBuffStack(pBMArea, x1, y1, x2, y2, maxVal := 10, key := "")
 	; what each pass saw, so a stuck value can be traced to geometry (area off the number) vs contrast (area right,
 	; reads nothing). Writes to tools/OCR_debug/buff_read_log.txt.
 	static dbgTick := Map()
-	if (key ~= "boost|haste") && (!dbgTick.Has(key) || (A_TickCount - dbgTick[key] > 4000))
+	if (key ~= "boost|haste|blessing|inspire") && (!dbgTick.Has(key) || (A_TickCount - dbgTick[key] > 4000))
 	{
 		dbgTick[key] := A_TickCount
 		try FileAppend FormatTime(, "HH:mm:ss") "  " key " area x" x1 "-" x2 " y" y1 "-" y2 " word=" ((IsSet(wordN) && wordN != "") ? wordN : "-") " crop=" ((IsSet(cropN) && cropN != "") ? cropN : "-") " read=" (n = "" ? "(none)" : n) " shown=" ret "`n", nm_OCR_RootDir() "\tools\OCR_debug\buff_read_log.txt"
@@ -1307,6 +1309,124 @@ StackFromCrop(pBMArea, x1, y1, x2, y2, maxVal, &box?)
 	}
 	Gdip_DisposeImage(pCanvas)
 	return n
+}
+
+; Stack numbers above x10 (Balloon Blessing up to x100, Inspire up to x50). Since the 3 Dec 2026 Roblox update the
+; fixed digit pictures (buff_characters) no longer match the stack numbers, and these buffs had only OCR left, which
+; reads nothing from the small digits once the OCR library blows them up into pixel blocks - so Blessing always
+; showed x1. Like HoneyGlyphOCR: the number's white fill is cut out (white, near-neutral pixels), split into
+; characters by columns, and each character is redrawn black-on-white, smoothly enlarged and spaced, then read.
+; The number is the group "x" + digits with the most overlap with the area; the first character must be the
+; short lowercase x, every digit full height, nothing icon-wide. A read counts only with exactly one digit per
+; character, and two of the three sizes must agree. Returns the number (capped at maxVal) or "".
+BuffGlyphRead(pBMArea, x1, y1, x2, y2, maxVal)
+{
+	w := Gdip_GetImageWidth(pBMArea), h := Gdip_GetImageHeight(pBMArea)
+	sx1 := Max(0, x1 - 14), sx2 := Min(w, x2 + 14), sy1 := Max(0, y1), sy2 := Min(h, y2)
+	if (sx2 - sx1 < 6) || (sy2 - sy1 < 6)
+		return ""
+	mask := Map(), runs := [], s := 0, rt := 9999, rb := -1
+	Loop sx2 - sx1 + 1
+	{
+		x := sx1 + A_Index - 1, ct := 9999, cb := -1
+		if (x < sx2)
+			Loop sy2 - sy1
+			{
+				y := sy1 + A_Index - 1, c := Gdip_GetPixel(pBMArea, x, y)
+				r := (c >> 16) & 0xFF, g := (c >> 8) & 0xFF, b := c & 0xFF
+				if (Min(r, g, b) >= 200) && (Max(r, g, b) - Min(r, g, b) <= 40)
+					mask[x "," y] := 1, ct := Min(ct, y), cb := Max(cb, y)
+			}
+		if (cb >= 0)
+		{
+			if !s
+				s := x, rt := ct, rb := cb
+			else
+				rt := Min(rt, ct), rb := Max(rb, cb)
+		}
+		else if s
+			runs.Push([s, x - 1, rt, rb]), s := 0
+	}
+	; characters -> groups (a gap of ~a third of the height or more separates two numbers)
+	groups := [], cur := []
+	for q in runs
+	{
+		if cur.Length
+		{
+			H := q[4] - q[3] + 1
+			for p in cur
+				H := Max(H, p[4] - p[3] + 1)
+			if (q[1] - cur[cur.Length][2] - 1 >= Max(3, Round(0.3 * H)))
+				groups.Push(cur), cur := []
+		}
+		cur.Push(q)
+	}
+	if cur.Length
+		groups.Push(cur)
+	best := 0, bestOv := 0
+	for grp in groups
+	{
+		if (grp.Length < 2) || (grp.Length - 1 > StrLen(maxVal))
+			continue
+		H := 0
+		for q in grp
+			H := Max(H, q[4] - q[3] + 1)
+		ok := (grp[1][4] - grp[1][3] + 1 < 0.9 * H) ; first character: the short lowercase x
+		for i, q in grp
+			if (q[2] - q[1] + 1 > 0.9 * H) || ((i > 1) && (q[4] - q[3] + 1 < 0.85 * H))
+				ok := 0 ; icon art (too wide), or a "digit" that isn't full height
+		ov := Min(grp[grp.Length][2], x2) - Max(grp[1][1], x1)
+		if ok && (ov > bestOv)
+			best := grp, bestOv := ov
+	}
+	if !best
+		return ""
+	top := 9999, bot := -1
+	for q in best
+		top := Min(top, q[3]), bot := Max(bot, q[4])
+	gh := bot - top + 1, n := best.Length - 1, reads := []
+	for tp in [[40, 0.3], [48, 0.6], [32, 0.3]]
+	{
+		k := tp[1] / gh, gap := Max(3, Round(gh * k * tp[2])), cellH := Round((gh + 4) * k), totalW := gap
+		for q in best
+			totalW += Round((q[2] - q[1] + 3) * k) + gap
+		pOut := Gdip_CreateBitmap(totalW, cellH + 2 * gap), G := Gdip_GraphicsFromImage(pOut)
+		Gdip_GraphicsClear(G, 0xffffffff), Gdip_SetInterpolationMode(G, 7)
+		xo := gap
+		for q in best
+		{
+			cw := q[2] - q[1] + 3, pS := Gdip_CreateBitmap(cw, gh + 4), Gs := Gdip_GraphicsFromImage(pS)
+			Gdip_GraphicsClear(Gs, 0xffffffff), Gdip_DeleteGraphics(Gs)
+			Loop cw - 2
+			{
+				xx := A_Index, sx := q[1] + A_Index - 1
+				Loop gh + 4
+					if mask.Has(sx "," (top - 3 + A_Index))
+						Gdip_SetPixel(pS, xx, A_Index - 1, 0xff000000)
+			}
+			dw := Round(cw * k)
+			Gdip_DrawImage(G, pS, xo, gap, dw, cellH, 0, 0, cw, gh + 4)
+			Gdip_DisposeImage(pS), xo += dw + gap
+		}
+		Gdip_DeleteGraphics(G)
+		result := nm_OCR_FromBitmap(pOut, 1, 0)
+		Gdip_DisposeImage(pOut)
+		if !result
+			continue
+		t := RegExReplace(result.Text, "^\s*[xX×*]\s*")
+		t := StrReplace(StrReplace(StrReplace(t, "O", "0", 1), "o", "0", 1), "D", "0", 1)
+		t := StrReplace(StrReplace(StrReplace(t, "I", "1", 1), "l", "1", 1), "|", "1")
+		t := StrReplace(StrReplace(t, "S", "5", 1), "B", "8", 1)
+		d := RegExReplace(t, "\s")
+		if RegExMatch(d, "^\d+$") && (StrLen(d) = n) && (Integer(d) >= 1)
+		{
+			for prev in reads
+				if (prev = d)
+					return Min(Integer(d), maxVal)
+			reads.Push(d)
+		}
+	}
+	return ""
 }
 
 ; Independent close-up read used only to confirm learning on bright/white tiles such as Haste: the white number's

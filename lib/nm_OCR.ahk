@@ -251,14 +251,26 @@ nm_OCR_LineName(words) {
 
 ; Reads the inventory column of pBitmap (left edge = inventory left edge, searchW px wide).
 ; Returns an array of {name, x, y, w, h} sorted top to bottom, or 0 if OCR failed.
-nm_OCR_ReadInventory(pBitmap, searchW := 306) {
-	w := Gdip_GetImageWidth(pBitmap), h := Gdip_GetImageHeight(pBitmap)
-	if (w > searchW) {
+; smooth = 1: the column is enlarged 3x with smooth (bicubic) resampling here and read at scale 1, instead of the
+; OCR library's enlargement, which blows each pixel up into a block. After the 3 Dec 2026 Roblox update Windows
+; OCR read nothing from small text enlarged that way (the honey counter); this is the second try for items.
+nm_OCR_ReadInventory(pBitmap, searchW := 306, smooth := 0) {
+	w := Gdip_GetImageWidth(pBitmap), h := Gdip_GetImageHeight(pBitmap), cw := Min(w, searchW), f := 1
+	if smooth {
+		f := Min(3, (nm_OCRLib.MaxImageDimension - 1) / Max(cw, h))
+		pS := Gdip_CreateBitmap(Round(cw * f), Round(h * f)), G := Gdip_GraphicsFromImage(pS)
+		Gdip_SetInterpolationMode(G, 7)
+		Gdip_DrawImage(G, pBitmap, 0, 0, Round(cw * f), Round(h * f), 0, 0, cw, h)
+		Gdip_DeleteGraphics(G)
+		result := nm_OCR_FromBitmap(pS, 1)
+		Gdip_DisposeImage(pS)
+	} else if (w > searchW) {
 		pCol := Gdip_CloneBitmapArea(pBitmap, 0, 0, searchW, h)
 		result := nm_OCR_FromBitmap(pCol, nm_OCRConfig.InventoryScale)
 		Gdip_DisposeImage(pCol)
 	} else
 		result := nm_OCR_FromBitmap(pBitmap, nm_OCRConfig.InventoryScale)
+	global nm_OCR_LastInventoryResult := result
 	if !result
 		return 0
 
@@ -267,7 +279,7 @@ nm_OCR_ReadInventory(pBitmap, searchW := 306) {
 		words := line.Words
 		if !words.Length
 			continue
-		r := nm_OCR_WordsRect(words), entry := {name: nm_OCR_LineName(words), x: r.x, y: r.y, w: r.w, h: r.h}
+		r := nm_OCR_WordsRect(words), entry := {name: nm_OCR_LineName(words), x: Round(r.x / f), y: Round(r.y / f), w: Round(r.w / f), h: Round(r.h / f)} ; back to pBitmap px
 		i := lines.Length + 1 ; insertion sort by y
 		while (i > 1 && lines[i-1].y > entry.y)
 			i--
@@ -286,7 +298,13 @@ nm_OCR_ReadInventory(pBitmap, searchW := 306) {
 ; Returns the y of the top of the item's name in pBitmap coordinates (same reference point the old
 ; bitmap searches returned, so callers keep using y+190), or "" if the item isn't visible.
 nm_OCRFindItem(pBitmap, item, searchW := 306) {
-	if !(lines := nm_OCR_ReadInventory(pBitmap, searchW))
+	y := nm_OCRFindItemPass(pBitmap, item, searchW, 0)
+	if (y = "") ; not found: read again, enlarged smoothly (see nm_OCR_ReadInventory)
+		y := nm_OCRFindItemPass(pBitmap, item, searchW, 1)
+	return y
+}
+nm_OCRFindItemPass(pBitmap, item, searchW, smooth) {
+	if !(lines := nm_OCR_ReadInventory(pBitmap, searchW, smooth))
 		return ""
 	names := nm_OCR_ItemNames(item), found := 0, bestY := 0, bestD := 99
 	for i, row in lines {
@@ -304,7 +322,7 @@ nm_OCRFindItem(pBitmap, item, searchW := 306) {
 					found := 1, bestY := row.y, bestD := d
 			}
 	}
-	nm_OCR_Log("find " item ": " (found ? "y=" bestY " (distance " bestD ")" : "not found"))
+	nm_OCR_Log("find " item (smooth ? " (smooth)" : "") ": " (found ? "y=" bestY " (distance " bestD ")" : "not found"))
 	return found ? bestY : ""
 }
 
