@@ -30,7 +30,7 @@ SetWorkingDir A_ScriptDir "\.."
 ; fork version: bumped with every update (yours or Claude's). What each version changed is in CHANGELOG.md
 ; in the macro folder. Shown as "Patch v..." in the startup report and above the timestamp in every hourly report
 fork_name := "Baddie Mon"
-version := "1.6.26"
+version := "1.6.27"
 
 bg_opacity := 0.6
 panel_alpha := 0x80
@@ -1763,15 +1763,18 @@ ReadHoneyCounter(winX, winY, winW, offsetY)
 	; most reliable: a tight crop of just the number (found from the "Honey" label and the counter's yellow
 	; digits), cleaned up and read on a white background. The counter bar is see-through, so hive cells and
 	; their level numbers show behind the digits; the yellow filter removes them
-	; first: the digits the pictures found, read by OCR one by one (see HoneyGlyphOCR). Two sizes = two sources
+	; first: the digits the pictures found, read by OCR one by one (see HoneyGlyphOCR). Each size/spacing is
+	; its own source; stops as soon as two agree. Windows OCR sometimes returns nothing at one size or splits
+	; widely spaced digits into two words and drops one (logs 3 Dec), so there are tight-spaced passes too
 	if snapBand && (snapBoxes.Length >= 4)
 	{
-		for px in [40, 56]
+		for gp in [[40, 0.6], [40, 0.3], [32, 0.3], [48, 0.3], [56, 0.6]]
 		{
-			v := HoneyGlyphOCR(pBM, snapBoxes, snapBand, px / snapBand[2], snapGuess, &glyphText)
+			px := gp[1], src := "glyphs " px "px" ((gp[2] < 0.5) ? " tight" : "")
+			v := HoneyGlyphOCR(pBM, snapBoxes, snapBand, px / snapBand[2], snapGuess, &glyphText, gp[2])
 			if (v != "")
-				reads.Push(v), reads.Push(v), readSrc.Push("glyphs " px "px", "glyphs " px "px") ; clean like the tight reads
-			readLog .= "glyphs " px "px: " glyphText "  ->  " ((v != "") ? v : "-") "`n"
+				reads.Push(v), reads.Push(v), readSrc.Push(src, src) ; clean like the tight reads
+			readLog .= src ": " glyphText "  ->  " ((v != "") ? v : "-") "`n"
 			if (HoneyStrongValue(reads, readSrc) != "")
 			{
 				done := 1
@@ -2477,13 +2480,13 @@ HoneyLearnPromote(ch, feat)
 ; in one OCR call at scale 1. Size-independent: k comes from the digit height measured on this screen.
 ; Only accepted if OCR gives exactly one digit per box, and every digit the pictures were sure of agrees
 ; (two independent methods), so a misread can't slip through. Returns the digits or "".
-HoneyGlyphOCR(pBM, boxes, band, k, guess, &text := "")
+HoneyGlyphOCR(pBM, boxes, band, k, guess, &text := "", gapF := 0.6)
 {
 	text := ""
 	n := boxes.Length, top := band[1], gh := band[2]
 	if (n < 4) || (gh < 5)
 		return ""
-	padX := 1, padY := 2, gap := Round(gh * k * 0.6)
+	padX := 1, padY := 2, gap := Max(3, Round(gh * k * gapF)) ; gapF: space between digits, in digit heights
 	cellH := Round((gh + 2 * padY) * k), totalW := gap
 	for b in boxes
 		totalW += Round((b[2] + 2 * padX) * k) + gap
