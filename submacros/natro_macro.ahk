@@ -194,6 +194,11 @@ nm_importPatterns()
 	else
 		hashDefaults()
 
+	; Baddie Mon: patterns shipped with this fork count as installed, so people updating from an older
+	; version don't get the "Pattern Import Warning" for them. SHA-512 of the exact shipped file.
+	for bundledHash in ["faa35585b991f1999fc36651d8f09e324a59468db18d77eb41510c94ae8190c8984d140682d1fa98312e67c85526360861075b4bf1350590a8a8d3c394975ff7"] ; Kettle
+		installedPatternHashes.Push(bundledHash)
+
 	import := ""
 	Loop Files A_WorkingDir "\patterns\*.ahk"
 	{
@@ -1764,18 +1769,18 @@ nm_importFieldDefaults()
 		, "invertFB", 0
 		, "invertLR", 1)
 
-	FieldDefault["Pine Tree"] := Map("pattern", "CornerXSnake"
+	FieldDefault["Pine Tree"] := Map("pattern", "Kettle"
 		, "size", "M"
-		, "width", 3
-		, "camera", "Left"
-		, "turns", 2
+		, "width", 1
+		, "camera", "Right"
+		, "turns", 4
 		, "sprinkler", "Upper Left"
 		, "distance", 7
 		, "percent", 95
 		, "gathertime", 10
 		, "convert", "Walk"
 		, "drift", 0
-		, "shiftlock", 0
+		, "shiftlock", 1
 		, "invertFB", 0
 		, "invertLR", 0)
 
@@ -1844,7 +1849,23 @@ nm_importFieldDefaults()
 	inipath := A_WorkingDir "\settings\field_config.ini"
 
 	if FileExist(inipath) ; update default values with new ones read from any existing .ini
+	{
 		nm_LoadFieldDefaults()
+		; Baddie Mon v1.6.22: the Pine Tree default moved from CornerXSnake to Kettle. If the saved Pine Tree
+		; defaults are still exactly the old stock values (never customised), move them to the new defaults.
+		; Anyone who changed any Pine Tree setting keeps theirs.
+		static oldPineDefault := Map("pattern", "CornerXSnake", "size", "M", "width", 3, "camera", "Left", "turns", 2
+			, "sprinkler", "Upper Left", "distance", 7, "percent", 95, "gathertime", 10, "convert", "Walk", "drift", 0
+			, "shiftlock", 0, "invertFB", 0, "invertLR", 0)
+		pineSaved := FieldDefault["Pine Tree"], pineStock := 1
+		for k, v in oldPineDefault
+			if (!pineSaved.Has(k) || pineSaved[k] != v) {
+				pineStock := 0
+				break
+			}
+		if pineStock
+			FieldDefault["Pine Tree"] := StandardFieldDefault["Pine Tree"].Clone()
+	}
 
 	; reset pattern to default if not exist
 	global FieldPattern1, FieldPattern2, FieldPattern3
