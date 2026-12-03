@@ -119,43 +119,29 @@ nm_OCR_SetupSave(ini, key, value) {
 		IniWrite value, ini, "Setup", key
 	}
 }
-; installs the Windows capability Language.OCR~~~en-US with an elevated PowerShell; returns "ok" or why it failed
+; installs the Windows capability Language.OCR~~~en-US with Windows' own DISM tool (admin prompt, visible window);
+; returns "ok" or why it failed. (1.6.32: this used to write a temporary script and run it as admin in the
+; background, which Windows Defender's script model flagged as a trojan (Sabsik.FL.A!ml). DISM does the same
+; install directly, in a visible window, with no temporary script.)
 nm_OCR_InstallEnglish() {
-	ps1 := A_Temp "\natro_ocr_install.ps1", out := A_Temp "\natro_ocr_install.txt"
-	try FileDelete out
-	script := "
-	(
-		param([string]$out)
-		$ErrorActionPreference = 'Stop'
-		try {
-			$cap = Get-WindowsCapability -Online | Where-Object { $_.Name -like 'Language.OCR*en-US*' } | Select-Object -First 1
-			$name = if ($cap) { $cap.Name } else { 'Language.OCR~~~en-US~0.0.1.0' }
-			if (-not $cap -or $cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $name | Out-Null }
-			Set-Content -Path $out -Value 'ok'
-		} catch {
-			Set-Content -Path $out -Value $_.Exception.Message
-		}
-	)"
-	try FileOpen(ps1, "w", "UTF-8").Write(script)
-	catch as e
-		return "couldn't write the installer script (" e.Message ")"
+	; 32-bit AutoHotkey on 64-bit Windows must use the 64-bit DISM (System32 is redirected for 32-bit programs)
+	dism := A_WinDir ((A_Is64bitOS && A_PtrSize = 4) ? "\Sysnative" : "\System32") "\dism.exe"
+	if !FileExist(dism)
+		return "Windows' DISM tool wasn't found (" dism ")"
 	g := Gui("+AlwaysOnTop -SysMenu +ToolWindow", "Natro OCR setup")
 	g.SetFont("s10")
-	g.Add("Text", "w340", "Installing Windows' English OCR language...`nThis can take a few minutes. Please wait.")
+	g.Add("Text", "w340", "Installing Windows' English OCR language with DISM...`nThis can take a few minutes. Please wait.")
 	g.Show()
 	try
-		RunWait '*RunAs powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' ps1 '" -out "' out '"', , "Hide"
+		code := RunWait('*RunAs "' dism '" /Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0 /NoRestart')
 	catch {
 		g.Destroy()
 		return "admin permission was refused"
 	}
 	g.Destroy()
-	try FileDelete ps1
-	if !FileExist(out)
-		return "the installer didn't report back (no internet, or Windows Update is blocked on this PC?)"
-	result := Trim(FileRead(out), "`r`n `t")
-	try FileDelete out
-	return (result = "") ? "unknown error" : result
+	if (code = 0) || (code = 3010) ; 3010 = installed, restart suggested (OCR works without one)
+		return "ok"
+	return "DISM error " Format("0x{:08X}", code & 0xFFFFFFFF) " (no internet, or Windows Update is blocked on this PC?)"
 }
 
 ; OCRs a GDI+ bitmap. Word coordinates in the result are relative to the bitmap's top-left corner.
