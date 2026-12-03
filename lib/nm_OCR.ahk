@@ -9,23 +9,20 @@
 
 #Include "%A_LineFile%\..\nm_OCRLib.ahk"
 
-; ---- tunables -------------------------------------------------------------
 class nm_OCRConfig {
-	static OffsetCorrection := 0  ; px added to the detected GUI offset if it is consistently off by a little
-	static OffsetScale := 3       ; upscale for the small "Pollen" label in the top bar
-	static InventoryScale := 2    ; upscale for item names in the inventory column
-	static ButtonScale := 2       ; upscale for dialog buttons (Yes, Feed)
-	static TimerScale := 3        ; upscale for small timer text (Sticker Stack boost time)
-	static Debug := 0             ; 1 = send what OCR reads to OutputDebug (view with DebugView)
+	static OffsetCorrection := 0
+	static OffsetScale := 3
+	static InventoryScale := 2
+	static ButtonScale := 2
+	static TimerScale := 3
+	static Debug := 0
 }
-; ---------------------------------------------------------------------------
 
 nm_OCR_Log(msg) {
 	if nm_OCRConfig.Debug
 		OutputDebug "[Natro OCR] " msg
 }
 
-; Returns the OCR language in use, or "" if Windows OCR / an English language pack is unavailable
 nm_OCR_Language() {
 	static lang := -1
 	if (lang != -1)
@@ -43,8 +40,6 @@ nm_OCR_Language() {
 			if (lang = "") && (InStr(A_LoopField, "en-") = 1)
 				lang := A_LoopField
 		}
-		; no English pack: use any installed OCR language. Most read Latin letters and digits well enough for
-		; "Pollen", item names and numbers, which beats having no OCR at all
 		if (lang = "")
 			Loop Parse nm_OCRLib.GetAvailableLanguages(), "`n", "`r"
 				if (A_LoopField != "") {
@@ -62,18 +57,10 @@ nm_OCR_Language() {
 	return lang
 }
 
-; ---------------------------------------------------------------------------
-; FIRST RUN: make sure Windows OCR can read English
-; The OCR engine is part of Windows 10/11, but it needs a language pack, and many PCs (especially ones set up in
-; another language) don't have the English one. It's a Windows component from Windows Update, so it can't be
-; shipped inside the macro; instead the macro offers to install it with one click (Windows asks for admin
-; permission once). Choices are remembered in settings\ocr_setup.ini.
-; ---------------------------------------------------------------------------
 nm_OCR_FirstRunSetup() {
 	ini := A_WorkingDir "\settings\ocr_setup.ini"
 	if (IniRead(ini, "Setup", "DontAsk", 0) = 1)
 		return
-	; Windows 7/8 have no Windows OCR at all: say so once, the macro falls back to its pictures
 	if (VerCompare(A_OSVersion, "10.0") < 0) {
 		MsgBox "This Natro version reads the game with Windows OCR, which needs Windows 10 or 11.`n`n"
 			. "On this PC (Windows " A_OSVersion ") the macro will fall back to its old pictures, which stopped "
@@ -119,12 +106,7 @@ nm_OCR_SetupSave(ini, key, value) {
 		IniWrite value, ini, "Setup", key
 	}
 }
-; installs the Windows capability Language.OCR~~~en-US with Windows' own DISM tool (admin prompt, visible window);
-; returns "ok" or why it failed. (1.6.32: this used to write a temporary script and run it as admin in the
-; background, which Windows Defender's script model flagged as a trojan (Sabsik.FL.A!ml). DISM does the same
-; install directly, in a visible window, with no temporary script.)
 nm_OCR_InstallEnglish() {
-	; 32-bit AutoHotkey on 64-bit Windows must use the 64-bit DISM (System32 is redirected for 32-bit programs)
 	dism := A_WinDir ((A_Is64bitOS && A_PtrSize = 4) ? "\Sysnative" : "\System32") "\dism.exe"
 	if !FileExist(dism)
 		return "Windows' DISM tool wasn't found (" dism ")"
@@ -139,20 +121,18 @@ nm_OCR_InstallEnglish() {
 		return "admin permission was refused"
 	}
 	g.Destroy()
-	if (code = 0) || (code = 3010) ; 3010 = installed, restart suggested (OCR works without one)
+	if (code = 0) || (code = 3010)
 		return "ok"
 	return "DISM error " Format("0x{:08X}", code & 0xFFFFFFFF) " (no internet, or Windows Update is blocked on this PC?)"
 }
 
-; OCRs a GDI+ bitmap. Word coordinates in the result are relative to the bitmap's top-left corner.
-; Returns an nm_OCRLib.Result, or 0 on failure.
 nm_OCR_FromBitmap(pBitmap, scale := 1, invert := 0) {
 	if ((lang := nm_OCR_Language()) = "")
 		return 0
 	w := Gdip_GetImageWidth(pBitmap), h := Gdip_GetImageHeight(pBitmap)
 	if (w < 1 || h < 1)
 		return 0
-	scale := Min(scale, (nm_OCRLib.MaxImageDimension - 1) / Max(w, h)) ; Windows OCR rejects oversized images
+	scale := Min(scale, (nm_OCRLib.MaxImageDimension - 1) / Max(w, h))
 	try
 		return nm_OCRLib.FromBitmap(pBitmap, {lang: lang, scale: scale, invertcolors: invert})
 	catch as e {
@@ -164,7 +144,6 @@ nm_OCR_FromBitmap(pBitmap, scale := 1, invert := 0) {
 
 nm_OCR_Norm(str) => RegExReplace(StrLower(str), "[^a-z]")
 
-; Levenshtein distance
 nm_OCR_Distance(a, b) {
 	la := StrLen(a), lb := StrLen(b)
 	if !la
@@ -185,8 +164,6 @@ nm_OCR_Distance(a, b) {
 	return prev[lb+1]
 }
 
-; Distance between a wanted name and OCR text, tolerating up to 3 junk letters on the end
-; (e.g. a misread "x12" amount). Leading junk is NOT tolerated, so "Treat" never matches "Star Treat".
 nm_OCR_MatchDistance(target, text) {
 	d := nm_OCR_Distance(target, text), lt := StrLen(target)
 	if (StrLen(text) > lt) && (StrLen(text) - lt <= 3)
@@ -194,7 +171,6 @@ nm_OCR_MatchDistance(target, text) {
 	return d
 }
 
-; OCR mistakes allowed for a name of this many letters (short names must match exactly)
 nm_OCR_Allowed(len) => (len >= 12) ? 2 : (len >= 6) ? 1 : 0
 
 nm_OCR_WordsRect(words) {
@@ -204,12 +180,7 @@ nm_OCR_WordsRect(words) {
 	return {x: x1, y: y1, w: x2 - x1, h: y2 - y1}
 }
 
-; ---------------------------------------------------------------------------
-; INVENTORY
-; ---------------------------------------------------------------------------
 
-; Names (normalised: lowercase letters only) that an inventory key can appear as on screen.
-; By default the key itself is used, e.g. "HeatTreatedPlanter" matches "Heat-Treated Planter".
 nm_OCR_ItemNames(item) {
 	static aliases := Map(
 		"planterofplenty", ["theplanterofplenty"],
@@ -226,7 +197,6 @@ nm_OCR_ItemNames(item) {
 	return names
 }
 
-; Item name of an OCR line with amount tokens ("x", "x12", "1,234") removed, normalised
 nm_OCR_LineName(words) {
 	name := ""
 	for word in words
@@ -235,11 +205,6 @@ nm_OCR_LineName(words) {
 	return nm_OCR_Norm(name)
 }
 
-; Reads the inventory column of pBitmap (left edge = inventory left edge, searchW px wide).
-; Returns an array of {name, x, y, w, h} sorted top to bottom, or 0 if OCR failed.
-; smooth = 1: the column is enlarged 3x with smooth (bicubic) resampling here and read at scale 1, instead of the
-; OCR library's enlargement, which blows each pixel up into a block. After the 3 Dec 2026 Roblox update Windows
-; OCR read nothing from small text enlarged that way (the honey counter); this is the second try for items.
 nm_OCR_ReadInventory(pBitmap, searchW := 306, smooth := 0) {
 	w := Gdip_GetImageWidth(pBitmap), h := Gdip_GetImageHeight(pBitmap), cw := Min(w, searchW), f := 1
 	if smooth {
@@ -265,8 +230,8 @@ nm_OCR_ReadInventory(pBitmap, searchW := 306, smooth := 0) {
 		words := line.Words
 		if !words.Length
 			continue
-		r := nm_OCR_WordsRect(words), entry := {name: nm_OCR_LineName(words), x: Round(r.x / f), y: Round(r.y / f), w: Round(r.w / f), h: Round(r.h / f)} ; back to pBitmap px
-		i := lines.Length + 1 ; insertion sort by y
+		r := nm_OCR_WordsRect(words), entry := {name: nm_OCR_LineName(words), x: Round(r.x / f), y: Round(r.y / f), w: Round(r.w / f), h: Round(r.h / f)}
+		i := lines.Length + 1
 		while (i > 1 && lines[i-1].y > entry.y)
 			i--
 		lines.InsertAt(i, entry)
@@ -280,12 +245,9 @@ nm_OCR_ReadInventory(pBitmap, searchW := 306, smooth := 0) {
 	return lines
 }
 
-; Finds an inventory item by its name.
-; Returns the y of the top of the item's name in pBitmap coordinates (same reference point the old
-; bitmap searches returned, so callers keep using y+190), or "" if the item isn't visible.
 nm_OCRFindItem(pBitmap, item, searchW := 306) {
 	y := nm_OCRFindItemPass(pBitmap, item, searchW, 0)
-	if (y = "") ; not found: read again, enlarged smoothly (see nm_OCR_ReadInventory)
+	if (y = "")
 		y := nm_OCRFindItemPass(pBitmap, item, searchW, 1)
 	return y
 }
@@ -295,7 +257,6 @@ nm_OCRFindItemPass(pBitmap, item, searchW, smooth) {
 	names := nm_OCR_ItemNames(item), found := 0, bestY := 0, bestD := 99
 	for i, row in lines {
 		texts := [row.name]
-		; long names can wrap onto a second line
 		if (i < lines.Length) {
 			nx := lines[i+1]
 			if (nx.y > row.y) && (nx.y - (row.y + row.h) <= row.h) && (Abs(nx.x - row.x) <= 40)
@@ -312,7 +273,6 @@ nm_OCRFindItemPass(pBitmap, item, searchW, smooth) {
 	return found ? bestY : ""
 }
 
-; Returns 1 if the inventory column shows any readable text (i.e. the item menu has drawn)
 nm_OCRHasText(pBitmap, searchW := 306) {
 	if !(lines := nm_OCR_ReadInventory(pBitmap, searchW))
 		return 0
@@ -322,21 +282,12 @@ nm_OCRHasText(pBitmap, searchW := 306) {
 	return 0
 }
 
-; ---------------------------------------------------------------------------
-; GUI OFFSET
-; ---------------------------------------------------------------------------
 
-; The top bar labels ("Pollen", "Honey") are dark text on a light box. The exact colour differs between PCs
-; (#121517 on one, #1B2A35 on another), so any dark pixel counts
 nm_OCR_IsLabelColor(argb) {
 	r := (argb >> 16) & 0xFF, g := (argb >> 8) & 0xFF, b := argb & 0xFF
 	return (0.299*r + 0.587*g + 0.114*b < 80)
 }
 
-; Finds the "Pollen" label at the top of the BSS window.
-; Returns the vertical centre of the label's letters in px from the top of the client area, or "".
-; The old bitmap put the top of the label at y=14 with 10 px letters at offset 0, i.e. centre 18.5.
-; pass 1 = normal read, 2 = inverted colours, 3 = wider and taller area. dump = save what was seen on failure.
 nm_OCRFindPollenLabel(winX, winY, winW, pass := 1, dump := 0) {
 	if (pass = 3)
 		x0 := Max(0, winW//2 - 400), w := Min(800, winW - x0), h := 170
@@ -347,16 +298,11 @@ nm_OCRFindPollenLabel(winX, winY, winW, pass := 1, dump := 0) {
 	pBM := Gdip_BitmapFromScreen(winX + x0 "|" winY "|" w "|" h)
 	found := 0, bestD := 99, honeyWord := 0, isHoney := 0
 	if (result := nm_OCR_FromBitmap(pBM, nm_OCRConfig.OffsetScale, pass = 2)) {
-		; The top bar labels start their line ("Pollen 0/35,476,875", "Honey 8,772,..."). The same words also
-		; appear in prompts ("Stop Making Honey", "Collect Pollen"), always after another word, and those sit
-		; lower down, which would give a far too large offset. So only a line's first word counts, and the
-		; topmost one wins.
 		for line in result.Lines {
 			words := line.Words
 			if !words.Length
 				continue
 			word := words[1]
-			; the "Honey" label sits on the same top bar row, so it's a second anchor if "Pollen" isn't read
 			if (nm_OCR_MatchDistance("honey", nm_OCR_Norm(word.Text)) <= 1) && (!honeyWord || word.y < honeyWord.y - 4)
 				honeyWord := word
 			d := nm_OCR_MatchDistance("pollen", nm_OCR_Norm(word.Text))
@@ -374,7 +320,6 @@ nm_OCRFindPollenLabel(winX, winY, winW, pass := 1, dump := 0) {
 		return ""
 	}
 
-	; refine with the label's own pixels: OCR boxes can be padded by a pixel or two, the letters can't
 	top := "", bottom := ""
 	x1 := Max(0, found.x), x2 := Min(w - 1, found.x + found.w - 1)
 	y1 := Max(0, found.y - 4), y2 := Min(h - 1, found.y + found.h + 4)
@@ -383,7 +328,7 @@ nm_OCRFindPollenLabel(winX, winY, winW, pass := 1, dump := 0) {
 		Loop x2 - x1 + 1
 			if nm_OCR_IsLabelColor(Gdip_GetPixel(pBM, x1 + A_Index - 1, yy))
 				count++
-		if (count >= 2) && (count <= (x2 - x1 + 1) * 0.6) { ; skip solid rows (bar edges), keep letter rows
+		if (count >= 2) && (count <= (x2 - x1 + 1) * 0.6) {
 			if (top = "")
 				top := yy
 			bottom := yy
@@ -393,19 +338,15 @@ nm_OCRFindPollenLabel(winX, winY, winW, pass := 1, dump := 0) {
 	if (top = "")
 		top := found.y, bottom := found.y + found.h - 1
 	nm_OCR_Log((isHoney ? "Honey" : "Pollen") " label rows " top "-" bottom " (pass " pass ", OCR box y=" found.y " h=" found.h ")")
-	; "Honey" has a descender (y), so only its top row is comparable: capital letters start 4.5 px above
-	; the label centre the offset formula uses
 	return isHoney ? top + 4.5 : (top + bottom) / 2
 }
 
-; Natro's root folder (the one containing lib, settings, tools)
 nm_OCR_RootDir() {
 	SplitPath A_LineFile, , &libDir
 	SplitPath libDir, , &root
 	return root
 }
 
-; Remembers the last offset that was actually detected, together with the Roblox client size it was found at
 nm_OCR_SaveOffset(offset, w, h) {
 	try {
 		DirCreate nm_OCR_RootDir() "\settings"
@@ -413,7 +354,6 @@ nm_OCR_SaveOffset(offset, w, h) {
 	}
 }
 
-; Returns the remembered offset if it was found at exactly this client size, else ""
 nm_OCR_SavedOffset(w, h) {
 	try
 		v := IniRead(nm_OCR_RootDir() "\settings\nm_ocr.ini", "Offset", "Last", "")
@@ -423,7 +363,6 @@ nm_OCR_SavedOffset(w, h) {
 	return (parts.Length = 3 && parts[2] = w && parts[3] = h && IsInteger(parts[1])) ? Integer(parts[1]) : ""
 }
 
-; Last OCR error message (set when Windows OCR throws), so debug dumps can say why OCR returned nothing
 nm_OCR_LastError(msg?) {
 	static last := ""
 	if IsSet(msg)
@@ -431,7 +370,6 @@ nm_OCR_LastError(msg?) {
 	return last
 }
 
-; Saves a screenshot and the words OCR read to tools\OCR_debug, so a failed detection can be diagnosed
 nm_OCR_SaveDebug(pBM, result, name) {
 	try {
 		dir := nm_OCR_RootDir() "\tools\OCR_debug"
@@ -449,18 +387,10 @@ nm_OCR_SaveDebug(pBM, result, name) {
 	}
 }
 
-; ---------------------------------------------------------------------------
-; DIALOG BUTTONS
-; ---------------------------------------------------------------------------
 
-; Finds a button label such as "Yes" or "Feed" in pBitmap with OCR (replaces bitmaps["yes"] / bitmaps["feed"]).
-; Returns 1 if found and sets pos to "x,y", the top-left of the word in pBitmap coordinates, which is the
-; same format and reference point Gdip_ImageSearch gave, so existing click offsets still work.
-; Matches left of minX are ignored. Words that sit alone on their line (button labels) are preferred over
-; the same word inside a sentence.
 nm_OCRFindWord(pBitmap, word, &pos?, minX := 0) {
 	target := nm_OCR_Norm(word), allowed := nm_OCR_Allowed(StrLen(target))
-	for invert in [0, 1] ; white button text occasionally reads better inverted
+	for invert in [0, 1]
 	{
 		if !(result := nm_OCR_FromBitmap(pBitmap, nm_OCRConfig.ButtonScale, invert))
 			return 0
@@ -487,18 +417,12 @@ nm_OCRFindWord(pBitmap, word, &pos?, minX := 0) {
 	return 0
 }
 
-; ---------------------------------------------------------------------------
-; TIMERS
-; ---------------------------------------------------------------------------
 
-; Reads a "mm:ss" time (e.g. the Sticker Stack boost time) from pBitmap, ignoring anything left of minX.
-; Returns the time in seconds, or "" if no time could be read. On failure a snapshot is saved under
-; tools\OCR_debug (name) so the read can be diagnosed.
 nm_OCRReadTime(pBitmap, minX := 0, name := "timer_fail") {
 	w := Gdip_GetImageWidth(pBitmap), h := Gdip_GetImageHeight(pBitmap)
 	pPart := (minX > 0 && minX < w) ? Gdip_CloneBitmapArea(pBitmap, minX, 0, w - minX, h) : pBitmap
 	secs := "", lastResult := 0
-	for invert in [0, 1] ; light text on blue sometimes reads better inverted
+	for invert in [0, 1]
 	{
 		if !(result := nm_OCR_FromBitmap(pPart, nm_OCRConfig.TimerScale, invert))
 			break
@@ -507,7 +431,6 @@ nm_OCRReadTime(pBitmap, minX := 0, name := "timer_fail") {
 			text := ""
 			for word in line.Words
 				text .= word.Text " "
-			; common OCR digit mix-ups; only ":" counts as a separator so "x1.000" multipliers are never read as times
 			fixed := RegExReplace(RegExReplace(text, "[Oo]", "0"), "[lI|!]", "1")
 			if RegExMatch(fixed, "(\d{1,2})\s*[:;]\s*(\d{2})(?!\d)", &m) && (m[2] < 60) && (60*m[1] + m[2] <= 3600) {
 				secs := 60*m[1] + m[2]
@@ -523,12 +446,7 @@ nm_OCRReadTime(pBitmap, minX := 0, name := "timer_fail") {
 	return secs
 }
 
-; ---------------------------------------------------------------------------
-; BUFF STACK NUMBERS
-; ---------------------------------------------------------------------------
 
-; Copy of pBM turned black-on-white for OCR. lightToBlack=1: pixels brighter than threshold (0-1) become black
-; (white text on dark). lightToBlack=0: pixels darker than threshold become black (dark outlines / dark text).
 nm_OCR_Threshold(pBM, threshold, lightToBlack := 1) {
 	w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM), k := lightToBlack ? -12 : 12
 	r := k*0.299, g := k*0.587, b := k*0.114, t := (lightToBlack ? 12*threshold : -12*threshold) + 0.5
@@ -539,8 +457,6 @@ nm_OCR_Threshold(pBM, threshold, lightToBlack := 1) {
 	return pOut
 }
 
-; Picks a stack number out of OCR words (coordinates in pBM space) whose centre lies in x1,y1-x2,y2.
-; Prefers "x5"-style tokens, then bare numbers. Returns 2..maxVal or "".
 nm_OCR_StackFromWords(words, x1, y1, x2, y2, maxVal) {
 	for pass in [1, 2]
 	{
@@ -562,19 +478,12 @@ nm_OCR_StackFromWords(words, x1, y1, x2, y2, maxVal) {
 	return ""
 }
 
-; Reads a buff stack number ("x5", "x10"...) inside x1,y1-x2,y2 of pBM. Attempts, stopping at the first hit:
-;  1. a wider strip around the area (OCR does better with some surrounding context), at 3x, normal and inverted
-;  2. black-on-white copies of that strip (number, then its outline), at 4x
-;  3. a close-up: the area alone on a larger dark canvas (OCR reads tiny isolated images badly), at 5x
-; Returns 2..maxVal, or "" if no number was read (BSS shows no number at x1).
 nm_OCRReadStack(pBM, x1, y1, x2, y2, maxVal := 10) {
 	w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM)
-	; 0. picture match for "10" (only where 10 is the maximum, so "x100" can't be mistaken for it)
 	if (maxVal = 10) && nm_OCR_HasX10(pBM, x1, y1, x2, y2)
 		return 10
 	if (maxVal = 10) && ((n := nm_OCR_BuffDigit(pBM, x1, y1, x2, y2)) != "")
 		return n
-	; 1. context strip
 	sx1 := Max(0, x1 - 120), sx2 := Min(w, x2 + 120)
 	if (sx2 - sx1 >= 20) {
 		pStrip := Gdip_CloneBitmapArea(pBM, sx1, 0, sx2 - sx1, h)
@@ -590,8 +499,6 @@ nm_OCRReadStack(pBM, x1, y1, x2, y2, maxVal := 10) {
 				return n
 			}
 		}
-		; 2. black-on-white copies of the strip: the white number itself, and its dark outline (which stays
-		;    readable when the number sits on a bright icon such as Haste)
 		for variant in [[0.8, 1], [0.35, 0]]
 		{
 			pT := nm_OCR_Threshold(pStrip, variant[1], variant[2])
@@ -609,7 +516,6 @@ nm_OCRReadStack(pBM, x1, y1, x2, y2, maxVal := 10) {
 		}
 		Gdip_DisposeImage(pStrip)
 	}
-	; 3. close-up on a dark canvas
 	cx1 := Max(0, x1 - 10), cy1 := Max(0, y1 - 6), cx2 := Min(w, x2 + 10), cy2 := Min(h, y2 + 4)
 	cw := cx2 - cx1, ch := cy2 - cy1
 	if (cw < 4 || ch < 4)
@@ -633,12 +539,7 @@ nm_OCRReadStack(pBM, x1, y1, x2, y2, maxVal := 10) {
 	return n
 }
 
-; ---------------------------------------------------------------------------
-; PROMPT TEXT
-; ---------------------------------------------------------------------------
 
-; Returns 1 if any OCR line in pBM contains one of the phrases (compared as lowercase letters only, so
-; "[E] Make Honey" contains "makehoney"), allowing up to `allowed` OCR mistakes. Reads normal, then inverted.
 nm_OCRFindPhrase(pBM, phrases, allowed := 2, scale := 2) {
 	for invert in [0, 1]
 	{
@@ -666,8 +567,6 @@ nm_OCRFindPhrase(pBM, phrases, allowed := 2, scale := 2) {
 	return 0
 }
 
-; 1 if any of the phrases (lowercase letters only, e.g. "blessing") is in the rectangle x,y,w,h of pBM
-; (w/h 0 = to the edge). Only that part is read, so it's quicker and other text can't match
 nm_OCRFindPhraseIn(pBM, phrases, x, y, w, h, allowed := 1, scale := 2) {
 	bw := Gdip_GetImageWidth(pBM), bh := Gdip_GetImageHeight(pBM)
 	x := Max(0, Round(x)), y := Max(0, Round(y))
@@ -680,11 +579,6 @@ nm_OCRFindPhraseIn(pBM, phrases, x, y, w, h, allowed := 1, scale := 2) {
 	return r
 }
 
-; BSS is loaded and interactive when the top counters are on screen: they read "Honey" and "Pollen", white
-; text that OCR reads through any menu recolour (the picture check went stale when a Roblox update recoloured the
-; menu buttons, so the macro sat on "No BSS Found" with the game fully loaded). Both words must be found, so random
-; in-world text can't pass as loaded. Reads the top ~90 px when it can (quicker, and that is where the counters
-; are); full bitmap otherwise. Returns 1 if both words are seen, else 0 (then the caller still tries the picture).
 nm_OCRGameLoaded(pBM) {
 	w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM)
 	if (h > 110) {
@@ -693,17 +587,10 @@ nm_OCRGameLoaded(pBM) {
 		Gdip_DisposeImage(pPart)
 		if r
 			return 1
-		; counters not in the top strip (unusual window) - fall back to the whole bitmap
 	}
 	return nm_OCRFindPhrase(pBM, ["honey"], 1) && nm_OCRFindPhrase(pBM, ["pollen"], 1)
 }
 
-; Fast image search of Baddie Mon's self-learned Haste number pictures (settings\buff_digits_learned\haste_*.png).
-; StatMonitor learns the Haste stack number in the current font with a magenta-masked background, so these match
-; on the white-on-white Haste tile where OCR struggles, and a match is ~1 ms instead of OCR's hundreds. This lets
-; walking read the stack without OCR once it has been learned; OCR stays as the bootstrap/fallback. The picture
-; set is reloaded from disk at most every 30 s (to pick up newly learned numbers). Returns the number, or ""
-; (also "" if pictures of two different numbers both match, i.e. ambiguous).
 nm_HasteLearnedMatch(pBMArea, x1, y1, x2, y2) {
 	static pics := Map(), nextScan := 0
 	if (A_TickCount >= nextScan) {
@@ -738,7 +625,6 @@ nm_HasteLearnedMatch(pBMArea, x1, y1, x2, y2) {
 	return found
 }
 
-; "Make Honey" hive prompt in the top-middle area of pBM (only the first 400x120 px are read)
 nm_OCRMakeHoney(pBM) {
 	w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM)
 	if (w > 400 || h > 120) {
@@ -750,11 +636,7 @@ nm_OCRMakeHoney(pBM) {
 	return nm_OCRFindPhrase(pBM, ["makehoney"], 1)
 }
 
-; ---------------------------------------------------------------------------
-; QUEST LOG
-; ---------------------------------------------------------------------------
 
-; Smallest number of OCR mistakes between a phrase and any same-length stretch of text (both normalised)
 nm_OCR_PhraseDistance(ph, text) {
 	if InStr(text, ph)
 		return 0
@@ -763,15 +645,11 @@ nm_OCR_PhraseDistance(ph, text) {
 		return nm_OCR_Distance(ph, text)
 	Loop StrLen(text) - L + 1
 		best := Min(best, nm_OCR_Distance(ph, SubStr(text, A_Index, L)))
-	if (StrLen(text) - L <= 3) ; whole-text comparison catches misreads that change the length, e.g. "rn" for "m"
+	if (StrLen(text) - L <= 3)
 		best := Min(best, nm_OCR_Distance(ph, text))
 	return best
 }
 
-; Reads the rectangle x,y,w,h of the Roblox client area (winX, winY = client position) with OCR and looks
-; for any of the names (e.g. quest titles), compared as lowercase letters only. Short names must match
-; more exactly (up to 1 mistake per 5 letters, max `allowed`).
-; Returns [index of the matched name, x, y] with x,y the matched line's top-left in client coordinates, or 0.
 nm_OCRMatchNames(names, x, y, w, h, winX, winY, allowed := 2) {
 	if (y < 0)
 		h += y, y := 0
@@ -809,9 +687,6 @@ nm_OCRMatchNames(names, x, y, w, h, winX, winY, allowed := 2) {
 	return best
 }
 
-; "x10" stack number in BSS's current buff font (white digits with a 1 px dark outline), built from a real
-; capture of four different buffs at x10. OCR often misses "10" on bright icons such as Haste, so a "10" is
-; checked for with this picture first. "." pixels of the template are magenta and ignored in the search.
 nm_OCR_X10() {
 	static pBM := 0
 	if !pBM
@@ -819,8 +694,6 @@ nm_OCR_X10() {
 	return pBM
 }
 
-; 1 if a "10" stack number is inside x1,y1-x2,y2 of pBM (Gdip_ImageSearch is called by name so scripts that
-; include this file without Gdip_ImageSearch.ahk still load)
 nm_OCR_HasX10(pBM, x1, y1, x2, y2) {
 	static fn := "Gdip_ImageSearch"
 	w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM)
@@ -828,9 +701,6 @@ nm_OCR_HasX10(pBM, x1, y1, x2, y2) {
 	return 0
 }
 
-; Haste stack digits 2-9 in BSS's current buff font, cut from real captures of the Haste icon (each includes
-; the bit of icon around the digit, so they only match on the Haste icon). "." pixels are magenta and ignored
-; in the search. Together with the "10" picture this covers every Haste stack; x1 shows no number.
 nm_OCR_HasteDigits() {
 	static digits := 0
 	if !digits
@@ -842,14 +712,9 @@ nm_OCR_HasteDigits() {
 	return digits
 }
 
-; Haste stack number from the digit pictures inside x1,y1-x2,y2 of pBM, or "" if none matches
 nm_OCR_HasteDigit(pBM, x1, y1, x2, y2) {
 	return nm_OCR_UniqueDigit(pBM, nm_OCR_HasteDigits(), x1 - 8, y1 - 6, x2 + 10, y2 + 4)
 }
-; The one digit whose picture matches inside the area, or "". It used to return the first picture that matched,
-; checking 2 first and 9 last, so when two pictures matched at the loose tolerance (an 8 also passes as a 3 or
-; a 6 when a few pixels are off) the smaller number won. Now every picture is checked; if several match, they
-; are checked again stricter and stricter until only one is left. If none can be told apart, "" (OCR decides)
 nm_OCR_UniqueDigit(pBM, pics, x1, y1, x2, y2) {
 	static fn := "Gdip_ImageSearch"
 	w := Gdip_GetImageWidth(pBM), h := Gdip_GetImageHeight(pBM)
@@ -866,15 +731,13 @@ nm_OCR_UniqueDigit(pBM, pics, x1, y1, x2, y2) {
 		for c in cands
 			try if (%fn%(pBM, c[2], , x1, y1, x2, y2, variation, 0xFF00FF) = 1)
 				left.Push(c)
-		if !left.Length ; all dropped out together: can't tell them apart
+		if !left.Length
 			return ""
 		cands := left
 	}
 	return (cands.Length = 1) ? cands[1][1] : ""
 }
 
-; Focus stack digits 2-9 in BSS's current buff font, cut from real captures of the Focus icon (each includes
-; the bit of icon around the digit, so they only match on the Focus icon). "." pixels are magenta and ignored.
 nm_OCR_FocusDigits() {
 	static digits := 0
 	if !digits
@@ -886,7 +749,6 @@ nm_OCR_FocusDigits() {
 	return digits
 }
 
-; stack number from the Haste or Focus digit pictures inside x1,y1-x2,y2 of pBM, or "" if none matches
 nm_OCR_BuffDigit(pBM, x1, y1, x2, y2) {
 	static fn := "Gdip_ImageSearch"
 	if ((d := nm_OCR_HasteDigit(pBM, x1, y1, x2, y2)) != "")
@@ -894,10 +756,6 @@ nm_OCR_BuffDigit(pBM, x1, y1, x2, y2) {
 	return nm_OCR_UniqueDigit(pBM, nm_OCR_FocusDigits(), x1 - 8, y1 - 6, x2 + 12, y2 + 4)
 }
 
-; Reads one quest objective bar (pBM) with OCR and returns which of the keys (e.g. "pinetree", "redpollen")
-; it names, "unknown" if text was read but no key fits, or "" if OCR read nothing (then images are tried).
-; Keys already in exclude are skipped (an objective can't appear twice). Pollen colours win over fields, so
-; "Collect 1,000,000 Blue Pollen" is bluepollen, while "...Pollen from the Blue Flower Field" is blueflower.
 nm_OCRQuestObjective(pBM, keys, exclude := "") {
 	text := ""
 	for invert in [0, 1]
@@ -913,7 +771,7 @@ nm_OCRQuestObjective(pBM, keys, exclude := "") {
 	}
 	if (StrLen(text) < 4)
 		return ""
-	if (nm_OCR_PhraseDistance("collect", text) > 1) ; only "Collect ..." objectives are handled (like the original images)
+	if (nm_OCR_PhraseDistance("collect", text) > 1)
 		return "unknown"
 	best := "", bestD := 99
 	for key in keys
@@ -924,7 +782,6 @@ nm_OCRQuestObjective(pBM, keys, exclude := "") {
 					continue 2
 		allowed := (StrLen(key) >= 8) ? 1 : 0
 		d := nm_OCR_PhraseDistance(key, text)
-		; colour pollen beats a field; otherwise the closest (then longest) name wins
 		if (d <= allowed) && ((d < bestD) || (d = bestD && (InStr(key, "pollen") || StrLen(key) > StrLen(best))))
 			best := key, bestD := d
 	}
