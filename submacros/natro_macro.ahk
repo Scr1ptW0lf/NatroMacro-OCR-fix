@@ -196,7 +196,7 @@ nm_importPatterns()
 
 	; Baddie Mon: patterns shipped with this fork count as installed, so people updating from an older
 	; version don't get the "Pattern Import Warning" for them. SHA-512 of the exact shipped file.
-	for bundledHash in ["faa35585b991f1999fc36651d8f09e324a59468db18d77eb41510c94ae8190c8984d140682d1fa98312e67c85526360861075b4bf1350590a8a8d3c394975ff7"] ; Kettle
+	for bundledHash in ["d4b4bf770b875a9cb328872cfb45946a2f0c667dcb7caa4faa54a83540b1562a0567c0ce62dac8075da9dbda1f323b669440fb70851859b0697ab254368eea8e"] ; Kettle
 		installedPatternHashes.Push(bundledHash)
 
 	import := ""

@@ -30,7 +30,7 @@ SetWorkingDir A_ScriptDir "\.."
 ; fork version: bumped with every update (yours or Claude's). What each version changed is in CHANGELOG.md
 ; in the macro folder. Shown as "Patch v..." in the startup report and above the timestamp in every hourly report
 fork_name := "Baddie Mon"
-version := "1.6.23"
+version := "1.6.24"
 
 bg_opacity := 0.6
 panel_alpha := 0x80
@@ -2257,18 +2257,14 @@ HoneyReadDigits(pBM, w, h, quick := 0)
 				second := sc, secondD := d
 		unsure := (second - bestS < 0.08)
 		; 8 vs 9 / 8 vs 3: since the Roblox update of 3 Dec 2026 some 8s are drawn a pixel wider and land halfway
-		; between the 8 and 9 pictures (the counter then never read: "digit 2 unsure 9/8"). These digits differ in
-		; one place: an 8 has a left wall in its lower half (every 8 picture fills it 67-100%), a 9 or 3 doesn't
-		; (33% or less). Decide by that wall; anything in between stays unsure
+		; between the 8 and 9 pictures (the counter then never read: "digit 2 unsure 9/8"). An 8 has a left wall in
+		; its lower half (every 8 picture fills it 67-100%), a 9 or 3 doesn't (33% or less). A clear wall confirms
+		; the 8. It only ever CONFIRMS an 8: a missing wall is not trusted to mean 9 or 3 (in tests on the capture
+		; rescaled to 0.75-2x and shifted by sub-pixels, that direction turned a real 8 into a 3), so those stay
+		; unsure and OCR reads the counter, as before
 		if unsure && ((best = "8" && (secondD = "9" || secondD = "3")) || (secondD = "8" && (best = "9" || best = "3")))
-		{
-			ll := (feat[31] + feat[37] + feat[43]) / 3 ; 6x9 grid, left column, rows 6-8
-			other := (best = "8") ? secondD : best
-			if (ll >= 0.5)
-				best := "8", bestS := per["8"], unsure := 0
-			else if (ll <= 0.34)
-				best := other, bestS := per[other], unsure := 0
-		}
+			&& ((feat[31] + feat[37] + feat[43]) / 3 >= 0.5) ; 6x9 grid, left column, rows 6-8
+			best := "8", bestS := per["8"], unsure := 0
 		honey_glyph_guess.Push([best, bestS, unsure])
 		if (bestS > 1.0) || unsure ; keep going so all digits' shapes are collected
 		{
