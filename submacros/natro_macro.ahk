@@ -476,20 +476,20 @@ nm_importConfig()
 		, "HoneyAverage", 0
 		, "HoneyUpdateSSCheck", 1)
 
-	config["Gather"] := Map("FieldName1", "Sunflower"
+	config["Gather"] := Map("FieldName1", "Pine Tree"
 		, "FieldName2", "None"
 		, "FieldName3", "None"
 		, "GatherBlooms", 0
-		, "FieldPattern1", "Squares"
+		, "FieldPattern1", "Kettle"
 		, "FieldPattern2", "Lines"
 		, "FieldPattern3", "Lines"
 		, "FieldPatternSize1", "M"
 		, "FieldPatternSize2", "M"
 		, "FieldPatternSize3", "M"
-		, "FieldPatternReps1", 3
+		, "FieldPatternReps1", 1
 		, "FieldPatternReps2", 3
 		, "FieldPatternReps3", 3
-		, "FieldPatternShift1", 0
+		, "FieldPatternShift1", 1
 		, "FieldPatternShift2", 0
 		, "FieldPatternShift3", 0
 		, "FieldPatternInvertFB1", 0
@@ -498,7 +498,7 @@ nm_importConfig()
 		, "FieldPatternInvertLR1", 0
 		, "FieldPatternInvertLR2", 0
 		, "FieldPatternInvertLR3", 0
-		, "FieldUntilMins1", 20
+		, "FieldUntilMins1", 10
 		, "FieldUntilMins2", 15
 		, "FieldUntilMins3", 15
 		, "FieldUntilPack1", 95
@@ -507,19 +507,19 @@ nm_importConfig()
 		, "FieldReturnType1", "Walk"
 		, "FieldReturnType2", "Walk"
 		, "FieldReturnType3", "Walk"
-		, "FieldSprinklerLoc1", "Center"
+		, "FieldSprinklerLoc1", "Upper Left"
 		, "FieldSprinklerLoc2", "Center"
 		, "FieldSprinklerLoc3", "Center"
-		, "FieldSprinklerDist1", 10
+		, "FieldSprinklerDist1", 7
 		, "FieldSprinklerDist2", 10
 		, "FieldSprinklerDist3", 10
-		, "FieldRotateDirection1", "None"
+		, "FieldRotateDirection1", "Right"
 		, "FieldRotateDirection2", "None"
 		, "FieldRotateDirection3", "None"
-		, "FieldRotateTimes1", 1
+		, "FieldRotateTimes1", 4
 		, "FieldRotateTimes2", 1
 		, "FieldRotateTimes3", 1
-		, "FieldDriftCheck1", 1
+		, "FieldDriftCheck1", 0
 		, "FieldDriftCheck2", 1
 		, "FieldDriftCheck3", 1
 		, "CurrentFieldNum", 1)
