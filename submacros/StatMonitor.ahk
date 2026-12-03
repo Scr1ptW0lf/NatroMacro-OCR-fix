@@ -30,7 +30,7 @@ SetWorkingDir A_ScriptDir "\.."
 ; fork version: bumped with every update (yours or Claude's). What each version changed is in CHANGELOG.md
 ; in the macro folder. Shown as "Patch v..." in the startup report and above the timestamp in every hourly report
 fork_name := "Baddie Mon"
-version := "1.6.22"
+version := "1.6.25"
 
 bg_opacity := 0.6
 panel_alpha := 0x80
@@ -1757,12 +1757,14 @@ ReadHoneyCounter(winX, winY, winW, offsetY)
 	for threshold in [0.55, 0.7, 0.85]
 		variants.Push([HoneyThreshold(pBM, threshold), "threshold " threshold, [3, 4], [0]])
 
-	reads := [], readSrc := [], readLog := "", done := 0
+	reads := [], readSrc := [], readLog := "", done := 0, pDbgTight := 0
 	; most reliable: a tight crop of just the number (found from the "Honey" label and the counter's yellow
 	; digits), cleaned up and read on a white background. The counter bar is see-through, so hive cells and
 	; their level numbers show behind the digits; the yellow filter removes them
 	if (pTight := HoneyTightCrop(pBM, w, h))
 	{
+		; copy of what the first tight pass sends to OCR, saved as honey_fail_tight.png if nothing is read
+		pDbgW := HoneyWarm(pTight), pDbgTight := HoneyPad(pDbgW), Gdip_DisposeImage(pDbgW)
 		for tv in [["tight warm", HoneyWarm(pTight)], ["tight yellow", HoneyYellow(pTight)], ["tight threshold 0.7", nm_OCR_Threshold(pTight, 0.7, 1)], ["tight threshold 0.6", nm_OCR_Threshold(pTight, 0.6, 1)]]
 		{
 			pPad := HoneyPad(tv[2])
@@ -1838,6 +1840,12 @@ ReadHoneyCounter(winX, winY, winW, offsetY)
 	{
 		try FileAppend FormatTime(, "HH:mm:ss") "  dropped truncated read " best " (" StrLen(best) " digits; honey is ~" honey_len " digits)`n", nm_OCR_RootDir() "\tools\OCR_debug\honey_log.txt"
 		best := ""
+	}
+	if pDbgTight
+	{
+		if (best = "")
+			nm_OCR_SaveDebug(pDbgTight, 0, "honey_fail_tight")
+		Gdip_DisposeImage(pDbgTight)
 	}
 	; how many different OCR reads gave exactly this number (a number pieced together digit by digit has none)
 	runs := Map()
@@ -2248,6 +2256,15 @@ HoneyReadDigits(pBM, w, h, quick := 0)
 			else if (sc < second)
 				second := sc, secondD := d
 		unsure := (second - bestS < 0.08)
+		; 8 vs 9 / 8 vs 3: since the Roblox update of 3 Dec 2026 some 8s are drawn a pixel wider and land halfway
+		; between the 8 and 9 pictures (the counter then never read: "digit 2 unsure 9/8"). An 8 has a left wall in
+		; its lower half (every 8 picture fills it 67-100%), a 9 or 3 doesn't (33% or less). A clear wall confirms
+		; the 8. It only ever CONFIRMS an 8: a missing wall is not trusted to mean 9 or 3 (in tests on the capture
+		; rescaled to 0.75-2x and shifted by sub-pixels, that direction turned a real 8 into a 3), so those stay
+		; unsure and OCR reads the counter, as before
+		if unsure && ((best = "8" && (secondD = "9" || secondD = "3")) || (secondD = "8" && (best = "9" || best = "3")))
+			&& ((feat[31] + feat[37] + feat[43]) / 3 >= 0.5) ; 6x9 grid, left column, rows 6-8
+			best := "8", bestS := per["8"], unsure := 0
 		honey_glyph_guess.Push([best, bestS, unsure])
 		if (bestS > 1.0) || unsure ; keep going so all digits' shapes are collected
 		{

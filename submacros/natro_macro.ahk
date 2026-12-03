@@ -204,7 +204,7 @@ nm_importPatterns()
 
 	; Baddie Mon: patterns shipped with this fork count as installed, so people updating from an older
 	; version don't get the "Pattern Import Warning" for them. SHA-512 of the exact shipped file.
-	for bundledHash in ["faa35585b991f1999fc36651d8f09e324a59468db18d77eb41510c94ae8190c8984d140682d1fa98312e67c85526360861075b4bf1350590a8a8d3c394975ff7"] ; Kettle
+	for bundledHash in ["d4b4bf770b875a9cb328872cfb45946a2f0c667dcb7caa4faa54a83540b1562a0567c0ce62dac8075da9dbda1f323b669440fb70851859b0697ab254368eea8e"] ; Kettle
 		installedPatternHashes.Push(bundledHash)
 
 	import := ""
@@ -506,20 +506,20 @@ config["Status"] := Map("StatusLogReverse", 0
 		, "HoneyAverage", 0
 		, "HoneyUpdateSSCheck", 1)
 
-	config["Gather"] := Map("FieldName1", "Sunflower"
+	config["Gather"] := Map("FieldName1", "Pine Tree"
 		, "FieldName2", "None"
 		, "FieldName3", "None"
 		, "GatherBlooms", 0
-		, "FieldPattern1", "Squares"
+		, "FieldPattern1", "Kettle"
 		, "FieldPattern2", "Lines"
 		, "FieldPattern3", "Lines"
 		, "FieldPatternSize1", "M"
 		, "FieldPatternSize2", "M"
 		, "FieldPatternSize3", "M"
-		, "FieldPatternReps1", 3
+		, "FieldPatternReps1", 1
 		, "FieldPatternReps2", 3
 		, "FieldPatternReps3", 3
-		, "FieldPatternShift1", 0
+		, "FieldPatternShift1", 1
 		, "FieldPatternShift2", 0
 		, "FieldPatternShift3", 0
 		, "FieldPatternInvertFB1", 0
@@ -528,7 +528,7 @@ config["Status"] := Map("StatusLogReverse", 0
 		, "FieldPatternInvertLR1", 0
 		, "FieldPatternInvertLR2", 0
 		, "FieldPatternInvertLR3", 0
-		, "FieldUntilMins1", 20
+		, "FieldUntilMins1", 10
 		, "FieldUntilMins2", 15
 		, "FieldUntilMins3", 15
 		, "FieldUntilPack1", 95
@@ -537,19 +537,19 @@ config["Status"] := Map("StatusLogReverse", 0
 		, "FieldReturnType1", "Walk"
 		, "FieldReturnType2", "Walk"
 		, "FieldReturnType3", "Walk"
-		, "FieldSprinklerLoc1", "Center"
+		, "FieldSprinklerLoc1", "Upper Left"
 		, "FieldSprinklerLoc2", "Center"
 		, "FieldSprinklerLoc3", "Center"
-		, "FieldSprinklerDist1", 10
+		, "FieldSprinklerDist1", 7
 		, "FieldSprinklerDist2", 10
 		, "FieldSprinklerDist3", 10
-		, "FieldRotateDirection1", "None"
+		, "FieldRotateDirection1", "Right"
 		, "FieldRotateDirection2", "None"
 		, "FieldRotateDirection3", "None"
-		, "FieldRotateTimes1", 1
+		, "FieldRotateTimes1", 4
 		, "FieldRotateTimes2", 1
 		, "FieldRotateTimes3", 1
-		, "FieldDriftCheck1", 1
+		, "FieldDriftCheck1", 0
 		, "FieldDriftCheck2", 1
 		, "FieldDriftCheck3", 1
 		, "CurrentFieldNum", 1)
