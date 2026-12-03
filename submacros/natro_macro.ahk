@@ -21224,10 +21224,8 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	if WinExist("ahk_pid " currentWalk.pid " ahk_class AutoHotkey")
 		nm_endWalk()
 
-	; Roblox animates camera turns, so walking straight after a turn key goes in the wrong direction until the
-	; turn finishes. After every line that turns the camera, wait until the camera has stopped moving
-	; (a line that also holds a movement key down, e.g. "{RotRight 3}{w down}", moves on purpose and is left alone)
-	movement := RegExReplace(movement, 'im)^(?![^\r\n]*Key " down\})([ \t]*send[ \t]*\(?[ \t]*"[^\r\n]*\bRot(?:Left|Right|Up|Down)\b[^\r\n]*?)[ \t]*\r?$', "$1`r`nnm_WaitCameraStill()")
+	; (1.6.31) No "wait until the camera stops turning" is added after camera turns in paths any more: official Natro's
+	; paths are tuned to walk straight after a turn, and the extra wait sent Bamboo (field and planter) to Pineapple
 
 	script :=
 	(
@@ -24574,7 +24572,15 @@ nm_PathVars(){
 	}
 
 	CannonPromptSeen(pBM, pBMCannon) { ; old-font picture first, then OCR (Roblox font update)
-		return (Gdip_ImageSearch(pBM, pBMCannon, , , , , , 2, , 2) = 1) || nm_OCRFindPhrase(pBM, ["cannon"], 1)
+		static lastOCR := 0
+		if (Gdip_ImageSearch(pBM, pBMCannon, , , , , , 2, , 2) = 1)
+			return 1
+		; OCR at most every 0.4 s: it takes ~0.1-0.3 s, and running it on every check slowed the scan while walking
+		; right to the cannon, so the bee ran further past it than official Natro (whose picture check is instant)
+		if (A_TickCount - lastOCR < 400)
+			return 0
+		lastOCR := A_TickCount
+		return nm_OCRFindPhrase(pBM, ["cannon"], 1)
 	}
 
 	nm_gotoCannon() {
