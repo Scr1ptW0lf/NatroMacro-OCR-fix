@@ -14,7 +14,7 @@ hwAlign := 1.5  ; Honey wall align.
 hwDrift := 2    ; Honey wall drift aling.
 
 ; Advanced settings.
-digi := true    ; Digi stops.
+digi := false    ; Digi stops.
 loops := 2      ; Frequency of digi token on corner.
 l := 6.25       ; Long walk.
 s := l/4        ; Short walk.
