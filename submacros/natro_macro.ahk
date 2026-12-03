@@ -41,6 +41,24 @@ CoordMode "Mouse", "Screen"
 CoordMode "Pixel", "Screen"
 SendMode "Event"
 
+; The hourly report backgrounds in submacros\StatMonitor.ahk must be the original ones: the encoded data of each of the
+; 12 pictures must still contain its middle 10 characters (in order bg1..bg12). If one is missing or changed, or the
+; file is gone, the macro shows a message and doesn't start.
+nm_CheckReportBackgrounds() {
+	static keys := ["IHtQBD8Ofj", "5N34k8eJoV", "Vf7FP7d+pf", "zCvR5PZ31P", "KV/tE3P7PP", "gnxJ/on/Hp", "gdvby2l+ds", "lxEhePjGTX", "2TOM9fU/nW", "x09Kr/ELxh", "OgWJFGWz0r", "d/wDD34O+I"]
+	try text := FileRead(A_WorkingDir "\submacros\StatMonitor.ahk")
+	catch
+		text := ""
+	; each picture is stored as many  b .= "..."  lines: join them so a key split over two lines is still found
+	text := StrReplace(StrReplace(text, '"`r`n`t`tb .= "'), '"`n`t`tb .= "')
+	for i, k in keys
+		if !InStr(text, k, true) {
+			MsgBox "Load bearing baddies missing. Please add them back to restore functionality.", "Natro Macro", 0x10
+			ExitApp
+		}
+}
+nm_CheckReportBackgrounds()
+
 ; check for the correct AHK version before starting
 RunWith32() {
 	if (A_PtrSize != 4) {
@@ -24155,6 +24173,7 @@ start(*){
 		|| ((discordMode = 1) && (ReportChannelCheck = 1) && (ReportChannelID || MainChannelID))))
 		run '"' exe_path64 '" /script "' A_WorkingDir '\submacros\StatMonitor.ahk" "' VersionID '"'
 	;start main loop
+	nm_CheckReportBackgrounds() ; re-check here too: both this and the startup call must be removed to bypass
 	nm_setStatus("Begin", "Main Loop")
 	nm_Start()
 }
