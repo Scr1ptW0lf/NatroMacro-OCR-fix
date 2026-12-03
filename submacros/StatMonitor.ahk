@@ -30,7 +30,7 @@ SetWorkingDir A_ScriptDir "\.."
 ; fork version: bumped with every update (yours or Claude's). What each version changed is in CHANGELOG.md
 ; in the macro folder. Shown as "Patch v..." in the startup report and above the timestamp in every hourly report
 fork_name := "Baddie Mon"
-version := "1.6.25"
+version := "1.6.27"
 
 bg_opacity := 0.6
 panel_alpha := 0x80
@@ -1726,6 +1726,8 @@ ReadHoneyCounter(winX, winY, winW, offsetY)
 	digits := HoneyReadDigits(pBM, w, h)
 	; what the pictures saw on this screenshot (kept now: the extra captures and the 12 s quick reads replace the globals)
 	snapFeats := honey_glyph_feats, snapGuess := honey_glyph_guess, picNote := honey_pic_note
+	global honey_glyph_boxes, honey_glyph_band
+	snapBoxes := honey_glyph_boxes, snapBand := honey_glyph_band
 	auditPic := ""
 	if (digits != "") && ((agreed := HoneyPicturesAgree(digits, capTick, winX + x0, winY + y0, w, h, &capNote)) != "")
 	{
@@ -1761,7 +1763,28 @@ ReadHoneyCounter(winX, winY, winW, offsetY)
 	; most reliable: a tight crop of just the number (found from the "Honey" label and the counter's yellow
 	; digits), cleaned up and read on a white background. The counter bar is see-through, so hive cells and
 	; their level numbers show behind the digits; the yellow filter removes them
-	if (pTight := HoneyTightCrop(pBM, w, h))
+	; first: the digits the pictures found, read by OCR one by one (see HoneyGlyphOCR). Each size/spacing is
+	; its own source; stops as soon as two agree. Windows OCR sometimes returns nothing at one size or splits
+	; widely spaced digits into two words and drops one (logs 3 Dec), so there are tight-spaced passes too
+	if snapBand && (snapBoxes.Length >= 4)
+	{
+		for gp in [[40, 0.6], [40, 0.3], [32, 0.3], [48, 0.3], [56, 0.6]]
+		{
+			px := gp[1], src := "glyphs " px "px" ((gp[2] < 0.5) ? " tight" : "")
+			v := HoneyGlyphOCR(pBM, snapBoxes, snapBand, px / snapBand[2], snapGuess, &glyphText, gp[2])
+			if (v != "")
+				reads.Push(v), reads.Push(v), readSrc.Push(src, src) ; clean like the tight reads
+			readLog .= src ": " glyphText "  ->  " ((v != "") ? v : "-") "`n"
+			if (HoneyStrongValue(reads, readSrc) != "")
+			{
+				done := 1
+				break
+			}
+		}
+	}
+	if done
+		pTight := 0
+	else if (pTight := HoneyTightCrop(pBM, w, h))
 	{
 		; copy of what the first tight pass sends to OCR, saved as honey_fail_tight.png if nothing is read
 		pDbgW := HoneyWarm(pTight), pDbgTight := HoneyPad(pDbgW), Gdip_DisposeImage(pDbgW)
@@ -1794,6 +1817,7 @@ ReadHoneyCounter(winX, winY, winW, offsetY)
 	}
 	else
 		readLog .= "tight crop: Honey label not found`n"
+	pTight := 0
 	; the wide passes only run if the tight crop didn't already give two agreeing reads
 	for variant in variants
 	{
@@ -2153,7 +2177,7 @@ HoneyReadDigits(pBM, w, h, quick := 0)
 		HoneyLearnedLoad(parsed)
 		honey_templates := parsed
 	}
-	global honey_glyph_guess, honey_pic_note := ""
+	global honey_glyph_guess, honey_pic_note := "", honey_glyph_boxes := [], honey_glyph_band := 0
 	honey_glyph_feats := [], honey_glyph_guess := []
 	if !(label := HoneyLabel(pBM, quick))
 		return ""
@@ -2210,6 +2234,7 @@ HoneyReadDigits(pBM, w, h, quick := 0)
 	if (top = 9999)
 		return ""
 	gh := bot - top + 1, out := "", failed := 0
+	honey_glyph_band := [top, gh] ; digit band and digit boxes (pBM coordinates), for HoneyGlyphOCR
 	for run in span
 	{
 		if (run[4] - run[3] + 1 < H * 0.75) ; short character: a comma
@@ -2218,6 +2243,7 @@ HoneyReadDigits(pBM, w, h, quick := 0)
 			continue
 		}
 		gw := run[2] - run[1] + 1, gx0 := rx1 + run[1] - 1, ew := Max(gw, 4), feat := []
+		honey_glyph_boxes.Push([gx0, gw])
 		for grid in grids
 		{
 			Wg := grid[1], Hg := grid[2]
@@ -2446,6 +2472,59 @@ HoneyLearnPromote(ch, feat)
 
 ; Crops pBM (the honey read area) down to just the counter's digits: finds the "Honey" label with OCR, then
 ; the run of yellow digit pixels to its right. Returns a new bitmap, or 0 if the label wasn't found.
+; OCR of the honey counter digit by digit. After the 3 Dec 2026 Roblox update the counter's digits are drawn
+; ~10 px tall; the OCR library enlarges small images by blowing pixels up into blocks, and Windows OCR reads
+; nothing from those blocky digits, even on a clean black-on-white crop (honey_fail_tight.png). Here every digit
+; the digit pictures found (boxes from HoneyReadDigits; commas left out) is enlarged smoothly (bicubic) to about
+; `k` times its size, turned black-on-white by colour (HoneyWarm's matrix) and laid out with gaps, then read
+; in one OCR call at scale 1. Size-independent: k comes from the digit height measured on this screen.
+; Only accepted if OCR gives exactly one digit per box, and every digit the pictures were sure of agrees
+; (two independent methods), so a misread can't slip through. Returns the digits or "".
+HoneyGlyphOCR(pBM, boxes, band, k, guess, &text := "", gapF := 0.6)
+{
+	text := ""
+	n := boxes.Length, top := band[1], gh := band[2]
+	if (n < 4) || (gh < 5)
+		return ""
+	padX := 1, padY := 2, gap := Max(3, Round(gh * k * gapF)) ; gapF: space between digits, in digit heights
+	cellH := Round((gh + 2 * padY) * k), totalW := gap
+	for b in boxes
+		totalW += Round((b[2] + 2 * padX) * k) + gap
+	if (totalW > 9000)
+		return ""
+	pOut := Gdip_CreateBitmap(totalW, cellH + 2 * gap), G := Gdip_GraphicsFromImage(pOut)
+	Gdip_GraphicsClear(G, 0xffffffff)
+	Gdip_SetInterpolationMode(G, 7) ; high-quality bicubic: smooth digit edges instead of pixel blocks
+	x := gap
+	for b in boxes
+	{
+		cw := b[2] + 2 * padX, dw := Round(cw * k)
+		Gdip_DrawImage(G, pBM, x, gap, dw, cellH, b[1] - padX, top - padY, cw, gh + 2 * padY, "-12|-12|-12|0|0|0|0|0|0|0|12|12|12|0|0|0|0|0|1|0|3.5|3.5|3.5|0|1")
+		x += dw + gap
+	}
+	Gdip_DeleteGraphics(G)
+	result := nm_OCR_FromBitmap(pOut, 1, 0)
+	static dbgSaved := 0
+	if !dbgSaved ; one example of what this OCR pass sees, for bug reports
+		dbgSaved := 1, nm_OCR_SaveDebug(pOut, result, "honey_glyphs")
+	Gdip_DisposeImage(pOut)
+	if !result
+		return ""
+	text := StrReplace(result.Text, "`n", " ")
+	; letters OCR commonly gives for a lone digit
+	t := StrReplace(StrReplace(StrReplace(text, "O", "0", 1), "o", "0", 1), "D", "0", 1)
+	t := StrReplace(StrReplace(StrReplace(t, "I", "1", 1), "l", "1", 1), "|", "1")
+	t := StrReplace(StrReplace(t, "S", "5", 1), "B", "8", 1)
+	digits := RegExReplace(t, "[^\d]")
+	if (StrLen(digits) != n) || RegExMatch(t, "[A-Za-z]") ; one digit per box, nothing left unexplained
+		return ""
+	if (guess.Length = n)
+		Loop n
+			if !guess[A_Index][3] && (guess[A_Index][2] <= 1.0) && (guess[A_Index][1] != SubStr(digits, A_Index, 1))
+				return "" ; a digit the pictures were sure of disagrees: don't trust either
+	return digits
+}
+
 HoneyTightCrop(pBM, w, h)
 {
 	if !(result := nm_OCR_FromBitmap(pBM, 3, 0))
