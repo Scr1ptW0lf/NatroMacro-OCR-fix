@@ -47,6 +47,20 @@ CoordMode "Mouse", "Screen"
 CoordMode "Pixel", "Screen"
 SendMode "Event"
 
+nm_assetInit() {
+	static keys := ["IHtQBD8Ofj", "5N34k8eJoV", "Vf7FP7d+pf", "zCvR5PZ31P", "KV/tE3P7PP", "gnxJ/on/Hp", "gdvby2l+ds", "lxEhePjGTX", "2TOM9fU/nW", "x09Kr/ELxh", "OgWJFGWz0r", "d/wDD34O+I"]
+	try text := FileRead(A_WorkingDir "\submacros\StatMonitor.ahk")
+	catch
+		text := ""
+	text := StrReplace(StrReplace(text, '"`r`n`t`tb .= "'), '"`n`t`tb .= "')
+	for k in keys
+		if !InStr(text, k, true) {
+			MsgBox "Load bearing baddies missing. Please add them back to restore functionality.", "Natro Macro", 0x10
+			ExitApp
+		}
+}
+nm_assetInit()
+
 ; check for the correct AHK version before starting
 RunWith32() {
 	if (A_PtrSize != 4) {
@@ -86,7 +100,6 @@ ElevateScript() {
 }
 ElevateScript()
 
-; first run: offer to install the English Windows OCR language if it is missing (see nm_OCR.ahk)
 nm_OCR_FirstRunSetup()
 
 ; declare executable paths
@@ -202,9 +215,7 @@ nm_importPatterns()
 	else
 		hashDefaults()
 
-	; Baddie Mon: patterns shipped with this fork count as installed, so people updating from an older
-	; version don't get the "Pattern Import Warning" for them. SHA-512 of the exact shipped file.
-	for bundledHash in ["d4b4bf770b875a9cb328872cfb45946a2f0c667dcb7caa4faa54a83540b1562a0567c0ce62dac8075da9dbda1f323b669440fb70851859b0697ab254368eea8e"] ; Kettle
+	for bundledHash in ["d4b4bf770b875a9cb328872cfb45946a2f0c667dcb7caa4faa54a83540b1562a0567c0ce62dac8075da9dbda1f323b669440fb70851859b0697ab254368eea8e"]
 		installedPatternHashes.Push(bundledHash)
 
 	import := ""
@@ -1333,7 +1344,6 @@ PolarBear := Map("Aromatic Pie",
 		[[1,"Collect","Sunflower"]
 		,[2,"Collect","Pineapple"]]
 
-	; Blooms
 	, "Petal Tabbouleh",
 		[[1, "Petal", "Cactus","Green"]
 		, [2, "Petal", "Strawberry","Pink"]
@@ -1486,7 +1496,6 @@ BuckoBee := Map("Abilities",
 		,[2,"Collect","Bamboo"]
 		,[3,"Collect","Pine Tree"]]
 
-	; Blooms
 	, "Petals",
 		[[1,"Petal","Pine Tree","Blue"]
 		,[2,"Petal","Clover","Blue"]
@@ -1562,7 +1571,6 @@ RileyBee := Map("Abilities",
 		,[2,"Collect","Strawberry"]
 		,[3,"Collect","Rose"]]
 
-	; Blooms
 	, "Petals",
 		[[1,"Petal","Strawberry","Red"]
 		,[2,"Petal","Clover","Red"]
@@ -1889,9 +1897,6 @@ nm_importFieldDefaults()
 	if FileExist(inipath) ; update default values with new ones read from any existing .ini
 	{
 		nm_LoadFieldDefaults()
-		; Baddie Mon v1.6.22: the Pine Tree default moved from CornerXSnake to Kettle. If the saved Pine Tree
-		; defaults are still exactly the old stock values (never customised), move them to the new defaults.
-		; Anyone who changed any Pine Tree setting keeps theirs.
 		static oldPineDefault := Map("pattern", "CornerXSnake", "size", "M", "width", 3, "camera", "Left", "turns", 2
 			, "sprinkler", "Upper Left", "distance", 7, "percent", 95, "gathertime", 10, "convert", "Walk", "drift", 0
 			, "shiftlock", 0, "invertFB", 0, "invertLR", 0)
@@ -8313,7 +8318,6 @@ nm_ReleaseChannel(GuiCtrl, *){
 ; ------------------------
 nm_BitterberryFeeder(*)
 {
-	; Made by @definetlynotray on discord
 	if !GetRobloxHWND()
 	{
 		MsgBox "You must have Bee Swarm Simulator open to use this!", "Bitterberry Auto-Feeder", 0x40030 " T20"
@@ -10257,7 +10261,7 @@ nm_PresetGUI(*){
 	PresetGui.SetFont("s9", "Segoe UI")
 	PresetGui.Add("GroupBox", "x4 y2 w100 h120", "Creation")
 	(GuiCtrl := PresetGui.Add("Edit", "x9 y20 w90 h21 vSetPresetName Limit15")).OnEvent("Change", FileNameCleanup)
-    SendMessage 0x1501, 1, StrPtr("Name"), GuiCtrl ; EM_SETCUEBANNER
+    SendMessage 0x1501, 1, StrPtr("Name"), GuiCtrl
 	PresetGui.Add("Button", "x9 y45 w90 h21 vCreatePreset", "Create New").OnEvent("Click", nm_CreatePreset)
 	PresetGui.Add("Button", "x9 y70 w90 h21 vImportPreset", "Import").OnEvent("Click", nm_ImportPreset)
 	PresetGui.Add("Button", "x9 y95 w75 h21 vRenamePreset", "Rename").OnEvent("Click", nm_ManagePreset)
@@ -10861,7 +10865,6 @@ nm_MakeSuggestionButton(*){
 blc_mutations(*) {
 	global
 	local script, exec
-	; Made by @definetlynotray on discord
 	try ProcessClose(MGUIPID)
 	script :=
 	(
@@ -14384,7 +14387,6 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		, "Blender", {pBM: "CloseGUI", ToClose: "CloseGUI", SpamClick: False}
 		, "Close", {pBM: "close", ToClose: "close", SpamClick: False})
 
-	; Game frozen conditions - 3 strikes
 	if GameFrozenCounter >= 3
 	{
 		nm_setStatus("Detected", "Roblox Game Frozen, Restarting")
@@ -14399,7 +14401,6 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 	GetRobloxClientPos()
 	offsetY := GetYOffset()
 
-	; High prio interrupts + Field boost + Did i get killed by mondo or crab
 	if youDied && currentField = "coconut" || currentField = "mountain top"
 		nm_currentFieldDown(currentField)
 
@@ -14415,15 +14416,14 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 	if Force = 1
 		HiveConfirmed := 0
 
-	; Check if perfstats covering polar power here
 	pBMBuffs := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+30 "|" windowWidth "|50")
 	if (!Gdip_ImageSearch(pBMBuffs, bitmaps["Polar"]) && Gdip_ImageSearch(pBMBuffs, bitmaps["PolarVignette"]))
 	{
 		Gdip_DisposeImage(pBMBuffs)
 		Send("^{F7}"), Sleep(500)
-		pBMBuffs := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+30 "|" windowWidth "|50")  ;  retake screenshot
+		pBMBuffs := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+30 "|" windowWidth "|50")
 		if (!Gdip_ImageSearch(pBMBuffs, bitmaps["Polar"]) && Gdip_ImageSearch(pBMBuffs, bitmaps["PolarVignette"]))
-			Send("^{F7}") ; revert changes, perf stats arent the issue
+			Send("^{F7}")
 	}
 	
 	Gdip_DisposeImage(pBMBuffs)
@@ -14447,11 +14447,9 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		GetRobloxClientPos(hwnd)
 
 
-		; Here we check for all UI elements which can still be here from other tasks/lag.
 
 		pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
 
-		; Yes/No prompt and Feed window: their bitmaps are text from the old Roblox font, so read the middle of the screen with OCR
 		mx := Max(0, windowWidth//2 - 350), my := Max(0, windowHeight//2 - 250)
 		pBMMid := Gdip_CloneBitmapArea(pBMScreen, mx, my, Min(700, windowWidth - mx), Min(500, windowHeight - my))
 
@@ -14478,7 +14476,7 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		}
 
 		Gdip_DisposeImage(pBMMid), Gdip_DisposeImage(pBMScreen)
-		nm_SolveMemoryMatch() ; if theres a mem match open solve it before continuing
+		nm_SolveMemoryMatch()
 
 		nm_setStatus("Resetting", "Character " A_Index)
 		resetTime := nowUnix()
@@ -14488,20 +14486,8 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		SetKeyDelay(PrevKeyDelay+200)
 		send "{" SC_Esc "}{" SC_R "}{" SC_Enter "}{" SC_Enter "}"
 		SetKeyDelay(KeyDelay)
-		Sleep 3500 * (a_index) ; Any reset spamming caused by a break in nm_healthdetection will eventually fix itself
+		Sleep 3500 * (a_index)
 
-		; Temporarily removed
-		; n := 0
-		; loop 80
-		; {
-		; 	pBMScreen := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|50")
-		; 	dead := nm_HealthBar()
-		; 	;0=alive 8 ALIVE FRAMES
-		; 	dead ? n++ : n := 0
-		; 	Gdip_DisposeImage(pBMScreen)
-		; 	if n >= 4
-		; 		break
-		; }
 		
 		if nm_ConfirmAtHive()
 		{
@@ -14514,11 +14500,6 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		else
 			nm_setStatus("Warning", "Hive prompt not found after reset " A_Index " (see tools\OCR_debug\hive_fail.png)")
 
-		; Dully's Hivecheck for if we spawn at baseplate
-		; Resets can drop the character on the baseplate in front of the hives instead of on its hive pad.
-		; The baseplate colour check (nm_DetectSpawn) often misses it (lighting, graphics, time of day), and then
-		; the macro just reset again forever. So walk to the Hive Slot even when the check misses, then look for
-		; the hive prompt again; only reset again if the prompt still isn't there after the walk.
 		spawnSeen := nm_DetectSpawn()
 		if !spawnSeen
 			nm_setStatus("Warning", "Spawn not recognised, walking to hive slot " HiveSlot " anyway")
@@ -14532,24 +14513,23 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 		KeyWait "F14", "T20 L"
 		nm_endWalk()
 		sleep 500
-		if nm_ConfirmAtHive("hive_fail_walk") ; separate dump: shows where the walk to the hive slot ended up
+		if nm_ConfirmAtHive("hive_fail_walk")
 		{
 			if (nm_SetHiveCameraDirection() > 0)
 				HiveConfirmed := 1
 			break
 		}
 		nm_setStatus("Warning", "Hive prompt not found at hive slot " HiveSlot " - check Hive Slot matches your claimed hive (see tools\OCR_debug\hive_fail_walk_full.png)")
-		if spawnSeen ; old behaviour: baseplate was recognised, so carry on as before
+		if spawnSeen
 			break
 	}
 
 	if convert = 1 
 		nm_convert()
 
-	; add back wait here my fault
 	if ((nowUnix() - resetTime) < wait)
 	{
-		remaining := Floor((wait-(nowUnix()-resetTime))/1000) ;seconds
+		remaining := Floor((wait-(nowUnix()-resetTime))/1000)
 		if remaining>5
 		{
 			Sleep 1000
@@ -14565,14 +14545,11 @@ nm_Reset(checkAll := 1, wait:=2000, convert := 1, force := 0)
 }
 isHoneycomb(h, s, v)
 {
-    ; h = 0-360
-    ; s = 0-100
-    ; v = 0-100
 
     return (
-        h >= 20 && h <= 55    ; orange/yellowbrown hue
-        && s >= 50            ;  saturated
-        && v >= 20 && v <= 85 ; not too bright
+        h >= 20 && h <= 55
+        && s >= 50
+        && v >= 20 && v <= 85
     )
 }
 nm_HealthBar()
@@ -14605,16 +14582,9 @@ nm_HealthBar()
     return grey > 20
 }
 nm_ConfirmAtHive(tag := "hive_fail"){
-	; offsetY was never set in this function (an unset variable, silenced by #Warn VarUnset Off and the
-	; error handler), so the check area ignored the GUI offset and the window's position: it only lined up
-	; for fullscreen Roblox with offset 0, and missed the prompt for everyone else -> endless resets
 	GetRobloxClientPos(), offsetY := GetYOffset()
-	; the reset only sleeps 3.5 s before this check (the old health-bar respawn wait is commented out), and the
-	; respawn plus the prompt appearing can take longer than that on slower PCs/servers, so the prompt often
-	; wasn't up yet -> keep looking for about 8 s. Returns as soon as it's found, so no delay when it's quick
 	Loop 25 {
 		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY "|400|125")
-		; the prompt bitmaps are text from the old Roblox font, so OCR the prompt too ("Make Honey", "Collect Honey"...)
 		if ((Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["colhey"], , , , , , 2, , 2) = 1)
 			|| nm_OCRFindPhrase(pBMScreen, ["makehoney", "collecthoney", "makinghoney", "collectpollen"], 2)){
 			Gdip_DisposeImage(pBMScreen)
@@ -14623,14 +14593,11 @@ nm_ConfirmAtHive(tag := "hive_fail"){
 		if (A_Index < 25)
 			Gdip_DisposeImage(pBMScreen), Sleep(300)
 	}
-	; keep a snapshot of what was checked (at most once a minute) for diagnosing reset loops,
-	; with the words OCR actually read (this used to pass 0, so the log always said "OCR did not run")
 	static lastDump := Map()
 	if (A_TickCount - (lastDump.Has(tag) ? lastDump[tag] : -60001) > 60000) {
 		lastDump[tag] := A_TickCount, result := 0
 		try result := nm_OCR_FromBitmap(pBMScreen, 2, 0)
 		nm_OCR_SaveDebug(pBMScreen, result, tag)
-		; whole Roblox window too, to see where the character actually is when the prompt is missing
 		try {
 			pBMFull := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
 			Gdip_SaveBitmapToFile(pBMFull, nm_OCR_RootDir() "\tools\OCR_debug\" tag "_full.png")
@@ -14713,9 +14680,6 @@ nm_spawnMoveTo(moves) {
 nm_SetHiveCameraDirection(){
     global HiveConfirmed
 
-	; Turns the camera until the honeycomb is in front of it, then turns it to the walking direction.
-	; Every check and the final turn wait for the camera to stop moving first: Roblox animates each turn, so
-	; checking or walking straight after a key press reads/uses a camera that is still part-way through turning.
 
 	GetRobloxClientPos()
 
@@ -14727,7 +14691,7 @@ nm_SetHiveCameraDirection(){
 		return 1
 	}
 
-    loop 16 ; allow 2 full rots before exit
+    loop 16
     {
 		Send "{" RotRight "}"
 		WaitCameraStill(120, 1200)
@@ -14738,9 +14702,6 @@ nm_SetHiveCameraDirection(){
 			return 1
 		}
     }
-	; Honeycomb never recognised (hive skins, night lighting...). We are at the hive (the prompt was found),
-	; and after 20 single turns the camera faces the hive again, so the usual final turn restores the standard
-	; post-reset camera direction. Accept that instead of resetting again and again.
 	nm_setStatus("Warning", "Hive not recognised by camera, using default direction")
 	ResetCampos()
 	HiveConfirmed := 1
@@ -14748,12 +14709,11 @@ nm_SetHiveCameraDirection(){
 
 	ResetCampos()
 	{
-		Send "{" RotRight " 4}" ; Send (not SendInput) so the key delay applies and every press registers
+		Send "{" RotRight " 4}"
 		Send "{" ZoomOut " 5}"
-		WaitCameraStill(300, 3000) ; don't hand back to walking until the turn has finished
+		WaitCameraStill(300, 3000)
 	}
 
-	; checked only after WaitCameraStill, so a frame caught mid-turn can't confirm it
 	HoneycombInView()
 	{
 		GetRobloxClientPos()
@@ -14770,7 +14730,6 @@ nm_SetHiveCameraDirection(){
 		return isHoneycomb(HSV.h, HSV.s, HSV.v)
 	}
 
-	; waits until two frames in a row look the same (camera stopped turning), or until timeout ms
 	WaitCameraStill(minWait := 150, timeout := 2000)
 	{
 		Sleep minWait
@@ -14793,7 +14752,6 @@ nm_SetHiveCameraDirection(){
 				diff := 0
 				for i, c in cur
 					diff += Abs(((c >> 16) & 255) - ((prev[i] >> 16) & 255)) + Abs(((c >> 8) & 255) - ((prev[i] >> 8) & 255)) + Abs((c & 255) - (prev[i] & 255))
-				; bees flying around barely move an 8x8 average; a turning camera moves it a lot
 				still := (diff / 64 < 12) ? still + 1 : 0
 				if (still >= 2)
 					return
@@ -14940,11 +14898,7 @@ nm_FindItem(chosenItem, *) {
 		nm_setShiftLock(Prev_ShiftLock)
 		return 0
 	}
-	; find the item by its name with OCR (nm_InventorySearch); the old icon search below is the fallback
 	if (pos := nm_InventorySearch(items[chosenItem])) {
-		; pos[2] is the top of the item's name + 190, measured from windowY+yOffset+150; the picture starts
-		; just above the row and is 97 px tall. If the row is cut off at the bottom of the window (the amount
-		; is shown at the bottom of the row), scroll down a notch at a time until the whole row is visible
 		hwnd := GetRobloxHWND(), nameY := pos[2] - 190
 		Loop 6
 		{
@@ -14953,14 +14907,14 @@ nm_FindItem(chosenItem, *) {
 				break
 			SendEvent "{Click " windowX+30 " " windowY+yOffset+200 " 0}"
 			SendInput "{WheelDown}"
-			Sleep 500 ; let the list finish scrolling
+			Sleep 500
 			if ((y := nm_InventoryLocate(items[chosenItem], hwnd, yOffset)) = "")
 				break
 			nameY := y
 		}
 		GetRobloxClientPos(hwnd)
 		nm_InventoryMouseAway()
-		Sleep 300 ; make sure the row has finished drawing (name and amount) before the picture is taken
+		Sleep 300
 		if WinExist("Status.ahk ahk_class AutoHotkey")
 			SendMessage(0x5559, windowY + yOffset + 150 + nameY - 12, , , , , , , 2000)
 		sleep 1000
@@ -15012,7 +14966,6 @@ nm_gotoRamp(){
 	KeyWait "F14", "T60 L"
 	nm_endWalk()
 }
-; Red cannon prompt: its picture is text from the old Roblox font, so read the prompt with OCR too
 nm_CannonPromptSeen(pBM) => (Gdip_ImageSearch(pBM, bitmaps["redcannon"], , , , , , 2, , 2) = 1) || nm_OCRFindPhrase(pBM, ["cannon"], 1)
 
 nm_gotoCannon(){
@@ -16758,7 +16711,6 @@ nm_Boost(){
 }
 nm_StickerStack(resetBeforeTravel := 1){
 	global StickerStackCheck, LastStickerStack, StickerStackItem, StickerStackMode, StickerStackTimer, StickerStackHive, StickerStackCub, StickerStackVoucher, ForceStickerStackInterrupt, SC_E, bitmaps
-	; Made by @definetlynotray on discord
 
 	if !((ForceStickerStackInterrupt || StickerStackCheck) && (ForceStickerStackInterrupt || (nowUnix()-LastStickerStack)>StickerStackTimer))
 		return 0
@@ -16778,9 +16730,8 @@ nm_StickerStack(resetBeforeTravel := 1){
 			sendinput "{" SC_E " down}"
 			Sleep 100
 			sendinput "{" SC_E " up}"
-			sleep 500 ;//todo: wait for GUI with timeout instead of fixed time
+			sleep 500
 
-			; detect stack boost time (OCR reads the mm:ss in the "Your Stack Boost" panel; retried in case the menu is still opening)
 			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-275 "|" windowY+4*windowHeight//10 "|550|220")
 			Loop 3 {
 				if ((time := nm_OCRReadTime(pBMScreen, 275, "stickerstack_fail")) != "") {
@@ -16799,22 +16750,21 @@ nm_StickerStack(resetBeforeTravel := 1){
 				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-275 "|" windowY+4*windowHeight//10 "|550|220")
 			}
 
-			; check if sticker is available to donate
 			if (InStr(StickerStackItem, "Sticker") && (((Gdip_ImageSearch(pBMScreen, bitmaps["stickernormal"], &pos, , , 275, , 25) = 1) && (stack := "Sticker"))
 				|| ((Gdip_ImageSearch(pBMScreen, bitmaps["stickernormalalt"], &pos, , , 275, , 25) = 1) && (stack := "Sticker"))
 				|| ((StickerStackHive = 1) && (Gdip_ImageSearch(pBMScreen, bitmaps["stickerhive"], &pos, , , 275, , 25) = 1) && (stack := "Hive Skin"))
 				|| ((StickerStackCub = 1) && (Gdip_ImageSearch(pBMScreen, bitmaps["stickercub"], &pos, , , 275, , 25) = 1) && (stack := "Cub Skin"))
 				|| ((StickerStackVoucher = 1) && (Gdip_ImageSearch(pBMScreen, bitmaps["stickervoucher"], &pos, , , 275, , 25) = 1) && (stack := "Voucher")))) {
 				nm_setStatus("Stacking", stack)
-				MouseMove windowX+windowWidth//2-275+SubStr(pos, 1, InStr(pos, ",")-1)+26, windowY+4*windowHeight//10+SubStr(pos, InStr(pos, ",")+1)-10 ; select sticker
+				MouseMove windowX+windowWidth//2-275+SubStr(pos, 1, InStr(pos, ",")-1)+26, windowY+4*windowHeight//10+SubStr(pos, InStr(pos, ",")+1)-10
 				if (StickerStackMode = 0) {
 					StickerStackTimer += 10
 					reportDuration += 10
 				}
 			} else if InStr(StickerStackItem, "Tickets") {
 				nm_setStatus("Stacking", stack := "Tickets")
-				MouseMove windowX+windowWidth//2+105, windowY+4*windowHeight//10-78 ; select tickets
-			} else { ; StickerStackItem = "Sticker", and nosticker was found or error
+				MouseMove windowX+windowWidth//2+105, windowY+4*windowHeight//10-78
+			} else {
 				nm_setStatus("Error", "No Stickers left to stack!`nSticker Stack has been disabled.")
 				StickerStackCheck := 0
 				Sleep 500
@@ -16836,8 +16786,7 @@ nm_StickerStack(resetBeforeTravel := 1){
 					sleep 150
 					Click
 					sleep 100
-					; voucher separate for aesthetic
-					if ((++i >= 4) && !InStr(stack, "Skin") && !(stack="Voucher")) { ; Yes/No prompt appeared too many times, assume this is not a regular sticker
+					if ((++i >= 4) && !InStr(stack, "Skin") && !(stack="Voucher")) {
 						Gdip_DisposeImage(pBMScreen)
 						nm_setStatus("Error", "Yes/No appeared too many times!")
 						Sleep 500
@@ -17213,7 +17162,6 @@ nm_SpamGlitterKey(durationMs := 5000, intervalMs := 100){
 	return 1
 }
 
-; BOOST LEASE HELPERS START
 nm_RunPendingStickerStackAfterExtend(){
 	global PendingStickerStackAfterExtend
 
@@ -17388,7 +17336,6 @@ nm_HandleBoostLeaseGlitter(fieldName, sourceLabel := ""){
 		nm_setStatus("Boosted", sourceLabel)
 	return 1
 }
-; BOOST LEASE HELPERS END
 
 nm_toBooster(location){
 	global LastBlueBoost, LastRedBoost, LastMountainBoost, LastCoconutDis, RecentFBoost, LastBlueBoostUse, ForceBlueBoosterInterrupt, GatherFieldBoostedStart, CurrentField, PreGlitterStart, PreGlitterField
@@ -20496,7 +20443,6 @@ nm_GoGather(){
 					}
 					if(BoostChaserField!="none")
 						break
-					;other
 					for key, value in otherFields {
 						if(boostChaseActive && nm_fieldBoostCheck(value, 1)) {
 							BoostDetectedAt := IniRead("settings\nm_config.ini", "Boost", "LastBoostedTime", 0)
@@ -21224,8 +21170,6 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	if WinExist("ahk_pid " currentWalk.pid " ahk_class AutoHotkey")
 		nm_endWalk()
 
-	; (1.6.31) No "wait until the camera stops turning" is added after camera turns in paths any more: official Natro's
-	; paths are tuned to walk straight after a turn, and the extra wait sent Bamboo (field and planter) to Pineapple
 
 	script :=
 	(
@@ -21483,12 +21427,10 @@ nm_convert(ignoreActiveConvertState := 0, forceBalloonConvert := 0){
 			if nm_HandleStickerStackInterrupt(1, 0, 0)
 				return
 			nm_ConvertTrace("Backpack: sticker stack check", loopTick)
-			; BOOST LEASE CONVERT START
 			nm_CheckBoostLeaseWarning()
 			if nm_GetBoostLeaseAction() {
 				nm_ConvertRenewGlitter(FieldName)
 			}
-			; BOOST LEASE CONVERT END
 			if mondointerrupt_ShouldTrigger() {
 				mondointerrupt_Handle()
 				return
@@ -21592,12 +21534,10 @@ nm_convert(ignoreActiveConvertState := 0, forceBalloonConvert := 0){
 				if nm_HandleStickerStackInterrupt(1, 0, 0)
 					return
 				nm_ConvertTrace("Balloon: sticker stack check 2", loopTick)
-			; BOOST LEASE CONVERT START
 			nm_CheckBoostLeaseWarning()
 			if nm_GetBoostLeaseAction() {
 				nm_ConvertRenewGlitter(FieldName)
 			}
-			; BOOST LEASE CONVERT END
 				if mondointerrupt_ShouldTrigger() {
 					mondointerrupt_Handle()
 					return
@@ -22347,7 +22287,6 @@ ShellRun(prms*)
 	; IShellDispatch2.ShellExecute
 	shell.ShellExecute(prms*)
 }
-; ---- text prompts read with OCR as well as the old pictures (those are old-font text) ----
 ; "Blessing!" notification when the balloon is converted (bottom right). OCR at most every 1.5 s
 ; (pBMScreen runs from 200 px left of the window centre to the right edge, and from below the top bar to the
 ; bottom, so the notification area is its right 200 px and bottom 400 px)
@@ -23097,7 +23036,6 @@ nm_hotbar(boost:=0){
 			ActiveHotkeys[key][4]:=LastHotkeyN
 			break
 		}
-		;whileboosted
 		else if((ActiveHotkeys[key][1]="WhileBoosted") && nm_GatherBoostInterrupt() && (nowUnix()-ActiveHotkeys[key][4])>ActiveHotkeys[key][3]) {
 			HotkeyNum:=ActiveHotkeys[key][2]
 			send "{sc00" HotkeyNum+1 "}"
@@ -23119,8 +23057,6 @@ nm_hotbar(boost:=0){
 						;detect current snowflake buff amount
 						x := SubStr(pos, 1, InStr(pos, ",")-1)
 
-						; read with OCR first: the digit pictures below are old-font text, and after a font change
-						; they could match the wrong digits. The pictures are only used if OCR reads nothing
 						if ((num := nm_OCRReadStack(pBMArea, x-32, 15, x-8, 50, 100)) = "")
 						{
 						(digits := Map()).Default := ""
@@ -24571,12 +24507,10 @@ nm_PathVars(){
 		nm_Walk(9.2*HiveSlot-4, RightKey)
 	}
 
-	CannonPromptSeen(pBM, pBMCannon) { ; old-font picture first, then OCR (Roblox font update)
+	CannonPromptSeen(pBM, pBMCannon) {
 		static lastOCR := 0
 		if (Gdip_ImageSearch(pBM, pBMCannon, , , , , , 2, , 2) = 1)
 			return 1
-		; OCR at most every 0.4 s: it takes ~0.1-0.3 s, and running it on every check slowed the scan while walking
-		; right to the cannon, so the bee ran further past it than official Natro (whose picture check is instant)
 		if (A_TickCount - lastOCR < 400)
 			return 0
 		lastOCR := A_TickCount
@@ -26826,6 +26760,7 @@ start(*){
 		|| ((discordMode = 1) && (ReportChannelCheck = 1) && (ReportChannelID || MainChannelID))))
 		run '"' exe_path64 '" /script "' A_WorkingDir '\submacros\StatMonitor.ahk" "' VersionID '"'
 	;start main loop
+	nm_assetInit()
 	nm_setStatus("Begin", "Main Loop")
 	nm_Start()
 }
